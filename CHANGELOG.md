@@ -53,16 +53,23 @@ Computed claims, judgment telemetry, soundness, custody, cross-platform export, 
   and DOM bytes (`EXACT`, `SEGMENTED`, or `DRIFTED` with non-zero exit);
   `render` auto-surfaces SHA-256 and `bytes verified` / `quote drift`
   receipts in the Sources table.
-- Editorial & mobile-first visual overhaul: balanced multi-row SVG layout
-  (max 4 claim cards and 5 source cards per row on desktop) with inline
-  per-card receipt footers (`s1 · LIVE`, `= from c2, c3 -> FALSE`, `HOLE`),
-  muted resting ground wires with kill-path emphasis, a 540px `--mobile`
-  2-column portrait mode (`map`, `replay`, `gif`) with center-gutter edge
-  routing, high-signal beat pacing (grouping boilerplate registration and
-  frozen compose steps so every frame transforms the graph), color-coded
-  replay HUD with step progress bar, 1-row sticky mobile header, Verdict
-  lifted above stats, wrapping tree badges with status icons, and stacked
-  mobile Sources cards.
+- Glanceable mobile-first UI & directional SVG diagrams: unified top
+  Verdict + Hypothesis hero (eliminating duplicate titles and 6-box
+  above-the-fold stat clutter), vertical directional proof flow with
+  crisp inline SVG icons, high-contrast semantic colors (blue claim,
+  emerald verified, crimson broken, amber counter/walled, violet math),
+  real SVG arrowheads (pointing into computed nodes and along kill
+  paths), non-crossing computed/counter tiers, tap-to-expand receipts and
+  audit drawers, and 540px `--mobile` portrait replay/GIF exports.
+- Treasure Tavern theme (`--theme tavern` or `meta.theme: "tavern"`):
+  90/10 chiaroscuro palette (deep night indigo surfaces, electric cyan
+  verified glow, amber lantern focus/counters, crimson broken seals,
+  Scint violet math) supported across `render`, `map`, `replay`, and
+  `gif`.
+- Phase 2 numeric & computed prose fixes: `words()` counts decimal,
+  comma-grouped, and unit-suffixed numbers (`8,760`, `18.17`, `$5.09`,
+  `3.2W`) as one word each, and `plan_passages()` accounts for
+  `computed_inputs` and claim length when sizing computed passage bands.
 - Packaging and tests: added `pyproject.toml` (`claimground` console entry
   point, zero runtime dependencies) and `tests/` covering unit logic, all
   five check layers, source fetch/verify, shipped examples, Playwright

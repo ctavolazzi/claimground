@@ -125,11 +125,11 @@ python3 claimground_lib.py plan      state.json [--apply]
 python3 claimground_lib.py fill      state.json <spec_id> <prose.txt>
 python3 claimground_lib.py check     state.json <spec_id> [--accept]
 python3 claimground_lib.py verdict   state.json
-python3 claimground_lib.py render    state.json <out.html> [--cache-dir dir]
+python3 claimground_lib.py render    state.json <out.html> [--cache-dir dir] [--theme tavern]
 python3 claimground_lib.py argdown   state.json <out.argdown>
-python3 claimground_lib.py map       state.json <out.svg> [--mobile]
-python3 claimground_lib.py replay    state.json <out.html> [--mobile]
-python3 claimground_lib.py gif       state.json <out.gif> [width_cap] [--mobile]
+python3 claimground_lib.py map       state.json <out.svg> [--mobile] [--theme tavern]
+python3 claimground_lib.py replay    state.json <out.html> [--mobile] [--theme tavern]
+python3 claimground_lib.py gif       state.json <out.gif> [width_cap] [--mobile] [--theme tavern]
 ```
 
 The state schema is documented in the lib docstring. All writes are

@@ -4,265 +4,351 @@
 <title>claimground replay: An autonomous seeding robot plants a quarter-acre plot at lo</title>
 <style>
 :root {
-  --ink:#1f1b16; --ink2:#463e35; --paper:#f6f3ec; --card:#fffdf9;
-  --surface:#efeae0; --line:#dfd7c7; --muted:#786c5e;
-  --accent:#c85a1e; --accent-soft:rgba(200,90,30,.10);
-  --ok:#0f766e; --ok-soft:rgba(15,118,110,.10);
-  --bad:#b91c1c; --bad-soft:rgba(185,28,28,.09);
-  --mid:#b45309; --mid-soft:rgba(180,83,9,.10);
-  --drv:#4338ca; --drv-soft:rgba(67,56,202,.10);
-  --shadow:0 1px 2px rgba(31,27,22,.05), 0 6px 18px rgba(31,27,22,.04);
+  --ink:#0f172a; --ink2:#475569; --paper:#f8fafc; --card:#ffffff;
+  --surface:#f1f5f9; --line:#e2e8f0; --muted:#64748b;
+  --accent:#2563eb; --accent-soft:#eff6ff; --accent-line:#bfdbfe;
+  --ok:#059669; --ok-soft:#ecfdf5; --ok-line:#a7f3d0;
+  --bad:#dc2626; --bad-soft:#fef2f2; --bad-line:#fecaca;
+  --mid:#d97706; --mid-soft:#fffbeb; --mid-line:#fde68a;
+  --drv:#7c3aed; --drv-soft:#f5f3ff; --drv-line:#ddd6fe;
+  --shadow:0 1px 3px rgba(15,23,42,.06), 0 4px 14px rgba(15,23,42,.04);
   --sans:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
   --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
+
 @media (prefers-color-scheme: dark) {
   :root {
-    --ink:#ede7dc; --ink2:#c7bfb1; --paper:#141210; --card:#1d1a16;
-    --surface:#25211c; --line:#342e26; --muted:#9a8e7d;
-    --accent:#ea7b3c; --accent-soft:rgba(234,123,60,.16);
-    --ok:#2dd4bf; --ok-soft:rgba(45,212,191,.14);
-    --bad:#f87171; --bad-soft:rgba(248,113,113,.15);
-    --mid:#fbbf24; --mid-soft:rgba(251,191,36,.14);
-    --drv:#818cf8; --drv-soft:rgba(129,140,248,.16);
-    --shadow:0 1px 3px rgba(0,0,0,.35), 0 8px 24px rgba(0,0,0,.25);
+    --ink:#f1f5f9; --ink2:#cbd5e1; --paper:#0b1120; --card:#111827;
+    --surface:#1e293b; --line:#334155; --muted:#94a3b8;
+    --accent:#3b82f6; --accent-soft:rgba(59,130,246,.16); --accent-line:rgba(59,130,246,.4);
+    --ok:#10b981; --ok-soft:rgba(16,185,129,.15); --ok-line:rgba(16,185,129,.4);
+    --bad:#ef4444; --bad-soft:rgba(239,68,68,.16); --bad-line:rgba(239,68,68,.45);
+    --mid:#f59e0b; --mid-soft:rgba(245,158,11,.15); --mid-line:rgba(245,158,11,.4);
+    --drv:#8b5cf6; --drv-soft:rgba(139,92,246,.16); --drv-line:rgba(139,92,246,.45);
+    --shadow:0 2px 6px rgba(0,0,0,.35), 0 8px 24px rgba(0,0,0,.28);
   }
 }
 * { box-sizing:border-box; }
 html { scroll-behavior:smooth; }
 body { margin:0; background:var(--paper); color:var(--ink);
-  font:15.5px/1.68 var(--sans); -webkit-font-smoothing:antialiased; }
+  font:15.5px/1.62 var(--sans); -webkit-font-smoothing:antialiased; }
 header.top { position:sticky; top:0; display:flex; align-items:center;
-  flex-wrap:wrap; gap:8px 14px; padding:11px 24px;
-  background:color-mix(in srgb, var(--paper) 92%, transparent);
+  flex-wrap:wrap; gap:8px 14px; padding:10px 22px;
+  background:color-mix(in srgb, var(--card) 94%, transparent);
   backdrop-filter:blur(10px); border-bottom:1px solid var(--line); z-index:10; }
-.brand { font-family:var(--mono); font-weight:800; letter-spacing:.14em;
-  font-size:12.5px; color:var(--ink); flex-shrink:0; }
+.brand { font-family:var(--mono); font-weight:800; letter-spacing:.12em;
+  font-size:12px; color:var(--ink); flex-shrink:0; }
 nav.toc { display:flex; gap:14px; flex-wrap:wrap; font:600 11px var(--mono); }
 nav.toc a { color:var(--muted); text-decoration:none;
   text-transform:uppercase; letter-spacing:.07em; padding:2px 0; }
 nav.toc a:hover { color:var(--accent); }
-.chip { font-family:var(--mono); font-size:11.5px; font-weight:700;
-  padding:3px 11px; border-radius:999px; color:#fff; letter-spacing:.02em; }
+.chip { display:inline-flex; align-items:center; gap:5px;
+  font:700 11.5px var(--sans); padding:4px 11px; border-radius:999px;
+  color:#fff; letter-spacing:.02em; line-height:1.1; }
+.chip svg { flex-shrink:0; }
 .chip.SUPPORTED { background:var(--ok); }
 .chip.REFUTED { background:var(--bad); }
 .chip.UNDECIDED { background:var(--mid); }
-#copybtn { margin-left:auto; font:600 12.5px var(--sans); padding:6px 14px;
-  border:1.5px solid var(--line); background:var(--card); color:var(--ink);
-  border-radius:8px; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,.04);
-  transition:border-color .15s, color .15s; flex-shrink:0; }
+#copybtn { margin-left:auto; font:600 12.5px var(--sans); padding:5px 13px;
+  border:1px solid var(--line); background:var(--card); color:var(--ink2);
+  border-radius:8px; cursor:pointer; transition:border-color .15s, color .15s; flex-shrink:0; }
 #copybtn:hover { border-color:var(--accent); color:var(--accent); }
-main { max-width:78ch; margin:0 auto; padding:34px 22px 88px; }
-h1 { font-size:29px; line-height:1.22; letter-spacing:-.02em;
-  margin:8px 0 8px; font-weight:750; }
-h2 { font-size:12px; font-family:var(--mono); font-weight:700;
-  letter-spacing:.12em; text-transform:uppercase; color:var(--muted);
-  border-bottom:1px solid var(--line); padding-bottom:6px; margin:38px 0 16px; }
-#sec-verdict h2 { margin-top:20px; }
-h3 { font-size:12.5px; font-family:var(--mono); color:var(--muted);
-  letter-spacing:.04em; margin:0 0 8px; }
-.meta { color:var(--muted); font-size:12.5px; font-family:var(--mono);
-  margin:4px 0; }
+main { max-width:74ch; margin:0 auto; padding:26px 20px 84px; }
+h1 { font-size:26px; line-height:1.25; letter-spacing:-.02em;
+  margin:0; font-weight:750; color:var(--ink); }
+h2 { font-size:11.5px; font-family:var(--mono); font-weight:700;
+  letter-spacing:.1em; text-transform:uppercase; color:var(--muted);
+  margin:36px 0 14px; display:flex; align-items:center; gap:8px; }
+h3 { font-size:12px; font-family:var(--mono); color:var(--muted);
+  letter-spacing:.05em; margin:0 0 8px; }
+.meta { color:var(--muted); font-size:12.5px; font-family:var(--mono); margin:4px 0; }
+
+/* Unified Hero Verdict Card */
+.verdict-card { background:var(--card); border:1px solid var(--line);
+  border-radius:18px; padding:22px 24px 20px; box-shadow:var(--shadow); }
+.verdict-card.SUPPORTED {
+  background:linear-gradient(180deg, var(--ok-soft) 0%, var(--card) 56%);
+  border-color:var(--ok-line); }
+.verdict-card.REFUTED {
+  background:linear-gradient(180deg, var(--bad-soft) 0%, var(--card) 56%);
+  border-color:var(--bad-line); }
+.verdict-card.UNDECIDED {
+  background:linear-gradient(180deg, var(--mid-soft) 0%, var(--card) 56%);
+  border-color:var(--mid-line); }
+.v-head { display:flex; align-items:center; gap:14px; margin-bottom:14px; }
+.v-emblem { width:44px; height:44px; border-radius:14px; flex-shrink:0;
+  display:inline-flex; align-items:center; justify-content:center; color:#fff; }
+.v-emblem.SUPPORTED { background:var(--ok); box-shadow:0 6px 16px rgba(5,150,105,.22); }
+.v-emblem.REFUTED { background:var(--bad); box-shadow:0 6px 16px rgba(220,38,38,.22); }
+.v-emblem.UNDECIDED { background:var(--mid); box-shadow:0 6px 16px rgba(217,119,6,.22); }
+.verdict-line { font:800 18px/1.2 var(--sans); letter-spacing:.02em; margin:0;
+  overflow-wrap:anywhere; }
+.verdict-card.SUPPORTED .verdict-line { color:var(--ok); }
+.verdict-card.REFUTED .verdict-line { color:var(--bad); }
+.verdict-card.UNDECIDED .verdict-line { color:var(--mid); }
+.v-why { margin:3px 0 0; font-size:13.5px; color:var(--ink2); font-weight:500; }
+.hero-claim { margin:0 0 16px; }
+.hero-bar { display:flex; align-items:center; justify-content:space-between;
+  flex-wrap:wrap; gap:10px; }
+.hero-pills { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
+.hpill { display:inline-flex; align-items:center; gap:5px;
+  font:650 12px var(--sans); padding:4px 10px; border-radius:999px;
+  background:var(--surface); color:var(--ink2); line-height:1.1; }
+.hpill.ok { background:var(--ok-soft); color:var(--ok); }
+.hpill.bad { background:var(--bad-soft); color:var(--bad); }
+.hpill.mid { background:var(--mid-soft); color:var(--mid); }
+.hpill.drv { background:var(--drv-soft); color:var(--drv); }
+.verdict-card .rwatch-link { display:inline-flex; align-items:center; gap:6px;
+  font:650 12.5px var(--sans); text-decoration:none; color:#fff;
+  padding:7px 14px; border-radius:999px; background:var(--accent); flex-shrink:0; }
+.verdict-card .rwatch-link:hover { filter:brightness(.93); }
+.ledger { background:var(--bad-soft); border:1px solid var(--bad-line);
+  border-radius:12px; padding:11px 14px; margin:14px 0 14px; font-size:13.5px; color:var(--ink); }
+.ledger strong { color:var(--bad); }
+
+/* Collapsible Audit Metrics Drawer */
+details.audit-drawer { margin:12px 0 0; }
+details.audit-drawer > summary { list-style:none; cursor:pointer;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:9px 14px; background:var(--card); border:1px solid var(--line);
+  border-radius:12px; font:600 12.5px var(--sans); color:var(--muted); }
+details.audit-drawer > summary::-webkit-details-marker { display:none; }
 .stats { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr));
-  gap:10px; margin:16px 0 0; }
+  gap:8px; margin:10px 0 0; }
 .stat { background:var(--card); border:1px solid var(--line);
-  border-radius:10px; padding:10px 14px; box-shadow:var(--shadow); }
-.stat b { display:block; font:700 14px var(--mono); color:var(--ink); }
+  border-radius:10px; padding:9px 12px; }
+.stat b { display:block; font:700 13.5px var(--mono); color:var(--ink); }
 .stat span { display:block; margin-top:2px; font:600 10px var(--mono);
   color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
-.verdict-card { background:var(--card); border:1px solid var(--line);
-  border-left:5px solid var(--mid); border-radius:10px; padding:16px 20px;
-  box-shadow:var(--shadow); }
-.verdict-card.SUPPORTED { border-left-color:var(--ok);
-  background:linear-gradient(90deg, var(--ok-soft), var(--card) 38%); }
-.verdict-card.REFUTED { border-left-color:var(--bad);
-  background:linear-gradient(90deg, var(--bad-soft), var(--card) 38%); }
-.verdict-card.UNDECIDED { border-left-color:var(--mid);
-  background:linear-gradient(90deg, var(--mid-soft), var(--card) 38%); }
-.verdict-line { font:700 19px/1.3 var(--mono); margin:0 0 6px;
+
+/* Directional Vertical Proof Flow */
+.flow-arrow { display:flex; align-items:center; gap:8px; margin:18px 0 10px 6px;
+  font:700 11px var(--mono); letter-spacing:.07em; text-transform:uppercase;
+  color:var(--muted); }
+.flow-arrow.bad { color:var(--bad); }
+.flow-arrow.mid { color:var(--mid); }
+.flow-stack { display:flex; flex-direction:column; gap:10px; }
+.fcard { background:var(--card); border-radius:14px;
+  box-shadow:0 1px 3px rgba(15,23,42,.05), 0 0 0 1px var(--line);
+  transition:box-shadow .15s; overflow:hidden; }
+.fcard.f-drv { background:color-mix(in srgb, var(--drv-soft) 55%, var(--card));
+  box-shadow:0 1px 4px rgba(124,58,237,.08), 0 0 0 1.5px var(--drv-line); }
+.fcard.f-mid { background:color-mix(in srgb, var(--mid-soft) 60%, var(--card));
+  box-shadow:0 1px 4px rgba(217,119,6,.08), 0 0 0 1.5px var(--mid-line); }
+.fcard.f-bad { background:color-mix(in srgb, var(--bad-soft) 70%, var(--card));
+  box-shadow:0 2px 10px rgba(220,38,38,.1), 0 0 0 2px var(--bad); }
+.fcard > details > summary { list-style:none; cursor:pointer;
+  display:flex; align-items:flex-start; gap:12px; padding:13px 15px; }
+.fcard > details > summary::-webkit-details-marker { display:none; }
+.fcard-static { display:flex; align-items:flex-start; gap:12px; padding:13px 15px; }
+.c-ico { width:28px; height:28px; border-radius:999px; flex-shrink:0;
+  display:inline-flex; align-items:center; justify-content:center;
+  color:#fff; margin-top:1px; }
+.c-ico.ok { background:var(--ok); }
+.c-ico.bad { background:var(--bad); }
+.c-ico.drv { background:var(--drv); }
+.c-ico.mid { background:var(--mid); }
+.c-ico.blue { background:var(--accent); }
+.c-ico.open { background:#94a3b8; }
+.c-main { flex:1; min-width:0; }
+.c-title { font-size:15px; font-weight:650; line-height:1.34; color:var(--ink); }
+.c-sub { margin-top:5px; display:flex; align-items:center; justify-content:space-between;
+  gap:8px; font-size:12.5px; font-weight:550; color:var(--muted); }
+.c-src { display:inline-flex; align-items:center; gap:5px; min-width:0;
   overflow-wrap:anywhere; }
-.verdict-card p { margin:6px 0; color:var(--ink2); }
-.verdict-card .rwatch-link { display:inline-flex; align-items:center; gap:6px;
-  margin-top:8px; font:600 12px var(--mono); text-decoration:none;
-  color:var(--accent); padding:5px 11px; border-radius:6px;
-  background:var(--accent-soft); }
-.verdict-card .rwatch-link:hover { filter:brightness(.94); }
+.c-src.ok { color:var(--ok); }
+.c-src.bad { color:var(--bad); font-weight:650; }
+.c-src.drv { color:var(--drv); font-weight:650; }
+.c-src.mid { color:var(--mid); font-weight:650; }
+.chev { flex-shrink:0; color:var(--muted); transition:transform .18s ease; }
+details[open] > summary .chev { transform:rotate(180deg); }
+.fcard-body { padding:0 15px 14px 55px; border-top:1px dashed var(--line);
+  padding-top:10px; font-size:13px; color:var(--ink2); }
+.fcard-body .badge-row { margin:4px 0 0; }
+.fcard-sub { margin:10px 0 0 18px; padding-left:14px;
+  border-left:2px solid var(--line); display:flex; flex-direction:column; gap:10px; }
+details.muted-group { margin:12px 0 0; }
+details.muted-group > summary { list-style:none; cursor:pointer;
+  background:var(--card); border:1px solid var(--line); border-radius:12px;
+  padding:11px 14px; display:flex; align-items:center; justify-content:space-between;
+  font-size:13px; font-weight:600; color:var(--muted); }
+details.muted-group > summary::-webkit-details-marker { display:none; }
+details.muted-group .flow-stack { margin-top:10px; }
+
+/* Passages (The Work) */
 article.passage { position:relative; background:var(--card);
   border:1px solid var(--line); border-left:4px solid var(--accent);
-  border-radius:10px; padding:14px 18px 14px; margin:14px 0;
-  box-shadow:var(--shadow); }
+  border-radius:14px; padding:16px 18px; margin:12px 0; box-shadow:var(--shadow); }
 article.passage p { margin:8px 0; color:var(--ink); }
-.pcopy { position:absolute; top:12px; right:14px; font:600 11px var(--mono);
-  padding:3px 10px; border:1px solid var(--line); background:var(--paper);
-  color:var(--muted); border-radius:6px; cursor:pointer; }
+.pcopy { position:absolute; top:14px; right:14px; font:600 11px var(--sans);
+  padding:4px 10px; border:1px solid var(--line); background:var(--paper);
+  color:var(--muted); border-radius:7px; cursor:pointer; }
 .pcopy:hover { color:var(--accent); border-color:var(--accent); }
 article.passage.objection { border-left-color:var(--mid); }
 article.passage.linchpin { border-left-color:var(--ok); }
-ul.tree { list-style:none; padding-left:0; }
-ul.tree ul { list-style:none; padding-left:20px;
-  border-left:1.5px solid var(--line); margin:6px 0 6px 8px; }
-ul.tree li { margin:10px 0; }
-.claim-line { border-radius:6px; padding:3px 6px; line-height:1.5; }
-.st-ico { display:inline-block; font-family:var(--mono); font-weight:800;
-  font-size:12px; margin-right:5px; width:14px; text-align:center; }
-.st-live { color:var(--ok); }
-.st-bad { color:var(--bad); }
-.st-drv { color:var(--drv); }
-.st-mid { color:var(--mid); }
-.st-open { color:var(--muted); }
-.badge-row { display:flex; flex-wrap:wrap; gap:5px; margin:5px 0 0 4px; }
-.cid { font-family:var(--mono); font-size:11.5px; font-weight:700;
-  color:var(--muted); margin-right:4px; }
-.badge { display:inline-block; font-family:var(--mono); font-size:10.5px;
-  font-weight:600; padding:2px 8px; border-radius:5px;
-  border:1px solid var(--line); background:var(--card);
-  white-space:normal; overflow-wrap:anywhere; max-width:100%; line-height:1.35; }
-a.badge { text-decoration:none; }
-a.badge:hover { filter:brightness(.95); }
-.badge-row .badge { margin-left:0; }
-.badge.live { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 45%, transparent);
-  background:var(--ok-soft); }
-.badge.dead { color:var(--muted); background:var(--surface); }
-.badge.so, .badge.hole { color:var(--bad);
-  border-color:color-mix(in srgb, var(--bad) 45%, transparent);
-  background:var(--bad-soft); }
-.badge.walled { color:var(--mid);
-  border-color:color-mix(in srgb, var(--mid) 45%, transparent);
-  background:var(--mid-soft); }
-.badge.computed { color:var(--drv);
-  border-color:color-mix(in srgb, var(--drv) 45%, transparent);
-  background:var(--drv-soft); }
-.receipts { margin-top:10px; padding-top:9px; border-top:1px dashed var(--line);
+details.rcpt-drawer { margin:10px 0 0; }
+details.rcpt-drawer > summary { list-style:none; cursor:pointer;
+  font:600 11.5px var(--mono); color:var(--muted); display:inline-flex;
+  align-items:center; gap:5px; }
+details.rcpt-drawer > summary::-webkit-details-marker { display:none; }
+.receipts { margin-top:8px; padding-top:8px; border-top:1px dashed var(--line);
   font:11.5px/1.75 var(--mono); color:var(--muted); overflow-wrap:anywhere; }
 .receipts b { color:var(--ink); font-weight:600; }
-.receipts a { color:inherit; text-decoration:none;
-  border-bottom:1px dotted var(--muted); }
+.receipts a { color:inherit; text-decoration:none; border-bottom:1px dotted var(--muted); }
 .receipts a:hover { color:var(--accent); border-color:var(--accent); }
-.gdate { font:11px var(--mono); color:var(--muted); display:block; margin-top:2px; }
-tr:target td { background:var(--accent-soft); }
-li:target > .claim-line { background:var(--accent-soft); }
+
+/* Badges & Legacy Tree Anchor Compatibility */
+.badge-row { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 0; }
+.cid { font-family:var(--mono); font-size:11px; font-weight:700;
+  color:var(--muted); margin-right:5px; }
+.badge { display:inline-flex; align-items:center; gap:4px;
+  font:650 11px var(--sans); padding:3px 9px; border-radius:999px;
+  border:1px solid var(--line); background:var(--card); color:var(--ink2);
+  white-space:normal; overflow-wrap:anywhere; max-width:100%; line-height:1.3; }
+a.badge { text-decoration:none; }
+a.badge:hover { filter:brightness(.96); }
+.badge.live { color:var(--ok); border-color:var(--ok-line); background:var(--ok-soft); }
+.badge.dead { color:var(--muted); background:var(--surface); }
+.badge.so, .badge.hole { color:var(--bad); border-color:var(--bad-line); background:var(--bad-soft); }
+.badge.walled { color:var(--mid); border-color:var(--mid-line); background:var(--mid-soft); }
+.badge.computed { color:var(--drv); border-color:var(--drv-line); background:var(--drv-soft); }
+.badge.linch { color:var(--ok); border-color:var(--ok-line); background:var(--ok-soft); font-weight:700; }
+.badge.attack { color:var(--mid); border-color:var(--mid-line); background:var(--mid-soft); font-weight:700; }
+.gdate { font:11.5px var(--mono); color:var(--muted); display:block; margin-top:3px; }
+tr:target td, .fcard:target { box-shadow:0 0 0 2px var(--accent); }
 :target { scroll-margin-top:68px; }
-.map-hint { display:none; font:600 11px var(--mono); color:var(--muted);
-  margin:2px 0 6px; }
+
+/* Map & Replay */
 .mapwrap { overflow-x:auto; -webkit-overflow-scrolling:touch;
-  margin:12px 0 8px; position:relative; left:50%; transform:translateX(-50%);
-  width:min(96vw, 1220px); background:var(--card); border:1px solid var(--line);
-  border-radius:14px; padding:14px 10px 10px; box-shadow:var(--shadow); }
-.mapwrap svg { display:block; margin:0 auto; height:auto;
-  font-family:var(--sans); }
-.map-legend { display:flex; flex-wrap:wrap; gap:8px 14px; margin:8px 0 22px;
-  padding:8px 12px; background:var(--surface); border-radius:8px;
-  font:11px var(--mono); color:var(--muted); }
-.map-legend span { display:inline-flex; align-items:center; gap:6px; }
-.lg { display:inline-block; width:18px; height:0;
-  border-top:2px solid var(--muted); }
-.lg.atk { border-top-style:dashed; border-top-color:var(--mid); }
-.lg.drv { border-top-style:dashed; border-top-color:var(--drv); }
-.lg.grd { border-top-style:dotted; border-top-color:var(--ok); }
-.lgbox { display:inline-block; width:11px; height:11px; border-radius:3px;
-  background:var(--card); border:2px solid var(--ok); }
-.lgbox.hole { border-color:var(--bad); border-style:dashed; }
-.lgbox.root { border-color:var(--accent); }
-svg .card-bg { fill:var(--card); stroke:var(--line); stroke-width:1.1; }
+  margin:10px 0 8px; position:relative; left:50%; transform:translateX(-50%);
+  width:min(96vw, 1180px); background:var(--card); border:1px solid var(--line);
+  border-radius:16px; padding:14px 10px 10px; box-shadow:var(--shadow); }
+.mapwrap svg { display:block; margin:0 auto; height:auto; font-family:var(--sans); }
+.map-legend { display:flex; flex-wrap:wrap; gap:8px 14px; margin:8px 0 18px;
+  padding:8px 12px; background:var(--surface); border-radius:10px;
+  font:600 11.5px var(--sans); color:var(--muted); justify-content:center; }
+.map-legend span { display:inline-flex; align-items:center; gap:5px; }
+.map-legend .desk-only { color:var(--muted); font-weight:500; }
+.lg-dot { width:10px; height:10px; border-radius:999px; display:inline-block; }
+
+svg .card-bg { fill:var(--card); stroke:var(--line); stroke-width:1.4; }
 svg .card-bar { fill:var(--line); }
 svg .card-div { stroke:var(--line); stroke-width:1; opacity:.75; }
+svg .ico-bg { fill:var(--muted); transition:fill .25s ease; }
+svg .ico-fg { fill:none; stroke:#fff; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+svg .ico-fill { fill:#fff; }
 svg .card-rcpt { transition:opacity .35s ease; }
-svg .card-rcpt-tx { font-family:var(--mono); font-size:10px; font-weight:650;
+svg .card-rcpt-tx { font-family:var(--sans); font-size:10.5px; font-weight:650;
   fill:var(--muted); }
 svg .card-rcpt-tx.rf-ok { fill:var(--ok); }
 svg .card-rcpt-tx.rf-bad { fill:var(--bad); font-weight:750; }
 svg .card-rcpt-tx.rf-drv { fill:var(--drv); }
 svg .card-rcpt-tx.rf-mid { fill:var(--mid); }
-svg .n-live .card-bg { stroke:color-mix(in srgb, var(--ok) 45%, var(--line)); }
+svg .n-live .card-bg { stroke:var(--ok-line); stroke-width:1.6; }
 svg .n-live .card-bar { fill:var(--ok); }
-svg .n-root .card-bg { stroke:var(--accent); stroke-width:1.6;
-  fill:color-mix(in srgb, var(--accent) 5%, var(--card)); }
+svg .n-live .ico-bg { fill:var(--ok); }
+svg .n-root .card-bg { stroke:var(--accent); stroke-width:1.8; fill:var(--accent-soft); }
 svg .n-root .card-bar { fill:var(--accent); }
-svg .n-attack .card-bg { stroke:color-mix(in srgb, var(--mid) 55%, var(--line));
-  fill:color-mix(in srgb, var(--mid) 4%, var(--card)); }
+svg .n-root .ico-bg { fill:var(--accent); }
+svg .n-root.n-eval .card-bg { stroke:var(--ok); fill:var(--ok-soft); }
+svg .n-root.n-eval .card-bar { fill:var(--ok); }
+svg .n-root.n-eval .ico-bg { fill:var(--ok); }
+svg .n-attack .card-bg { stroke:var(--mid-line); fill:var(--mid-soft); stroke-width:1.6; }
 svg .n-attack .card-bar { fill:var(--mid); }
-svg .n-computed .card-bg { stroke:color-mix(in srgb, var(--drv) 50%, var(--line));
-  fill:color-mix(in srgb, var(--drv) 4%, var(--card)); }
+svg .n-attack .ico-bg { fill:var(--mid); }
+svg .n-computed .card-bg { stroke:var(--drv); fill:var(--drv-soft); stroke-width:1.8; }
 svg .n-computed .card-bar { fill:var(--drv); }
+svg .n-computed .ico-bg { fill:var(--drv); }
 svg .n-linch .card-bg { stroke-width:2; }
-svg .n-hole .card-bg { stroke:var(--bad); stroke-dasharray:5 3;
-  fill:color-mix(in srgb, var(--bad) 5%, var(--card)); }
+svg .n-hole .card-bg { stroke:var(--bad); stroke-dasharray:5 3; fill:var(--bad-soft); stroke-width:1.8; }
 svg .n-hole .card-bar { fill:var(--bad); }
-svg .n-dead .card-bg { stroke:var(--bad); stroke-width:2.4;
-  fill:color-mix(in srgb, var(--bad) 8%, var(--card)); }
+svg .n-hole .ico-bg { fill:var(--bad); }
+svg .n-dead .card-bg { stroke:var(--bad); stroke-width:2.3; fill:var(--bad-soft); }
 svg .n-dead .card-bar { fill:var(--bad); }
-svg .ctext { fill:var(--ink); font-family:var(--sans); font-size:11.8px;
-  font-weight:450; }
-svg .n-root .ctext { font-weight:600; }
-svg .nid { fill:var(--muted); font-family:var(--mono); font-weight:700;
-  font-size:11px; }
+svg .n-dead .ico-bg { fill:var(--bad); }
+svg .ctext { fill:var(--ink); font-family:var(--sans); font-size:12.4px; font-weight:600; }
+svg .n-root .ctext { font-weight:750; }
+svg .nid { fill:var(--muted); font-family:var(--mono); font-weight:700; font-size:10.5px; }
 svg .pill-bg { fill:var(--surface); }
-svg .pill-tx { font-family:var(--mono); font-size:8.5px; font-weight:700;
-  letter-spacing:.04em; fill:var(--muted); }
-svg .pill-linch .pill-bg { fill:var(--ok-soft); }
-svg .pill-linch .pill-tx { fill:var(--ok); }
-svg .pill-attack .pill-bg { fill:var(--mid-soft); }
+svg .pill-tx { font-family:var(--sans); font-size:9.5px; font-weight:750;
+  letter-spacing:.03em; fill:var(--muted); }
+svg .pill-linch .pill-bg { fill:var(--ok); }
+svg .pill-linch .pill-tx { fill:#fff; }
+svg .pill-attack .pill-bg { fill:var(--mid-soft); stroke:var(--mid-line); stroke-width:1; }
 svg .pill-attack .pill-tx { fill:var(--mid); }
-svg .pill-computed .pill-bg { fill:var(--drv-soft); }
+svg .pill-computed .pill-bg { fill:var(--drv-soft); stroke:var(--drv-line); stroke-width:1; }
 svg .pill-computed .pill-tx { fill:var(--drv); }
-svg .pill-dead .pill-bg, svg .pill-hole .pill-bg { fill:var(--bad-soft); }
-svg .pill-dead .pill-tx, svg .pill-hole .pill-tx { fill:var(--bad); }
-svg.svg-compact .nid { font-size:12.5px; }
-svg.svg-compact .ctext { font-size:13.2px; font-weight:480; }
-svg.svg-compact .n-root .ctext { font-size:14.5px; font-weight:650; }
-svg.svg-compact .pill-tx { font-size:9.5px; }
-svg.svg-compact .card-rcpt-tx { font-size:11px; }
+svg .pill-dead .pill-bg, svg .pill-hole .pill-bg { fill:var(--bad); }
+svg .pill-dead .pill-tx, svg .pill-hole .pill-tx { fill:#fff; }
+svg .pill-ok .pill-bg { fill:var(--ok); }
+svg .pill-ok .pill-tx { fill:#fff; }
+svg.svg-compact .nid { font-size:11.5px; }
+svg.svg-compact .ctext { font-size:14px; font-weight:650; }
+svg.svg-compact .n-root .ctext { font-size:15.5px; font-weight:750; }
+svg.svg-compact .pill-tx { font-size:10.5px; }
+svg.svg-compact .card-rcpt-tx { font-size:11.5px; }
 svg.svg-compact .shelf-lbl { font-size:10.5px; }
-svg.svg-compact .schip .sid { font-size:12px; }
-svg.svg-compact .schip .sgr { font-size:9.5px; }
-svg.svg-compact .schip .sref { font-size:11.6px; }
-svg .e-need { fill:none; stroke:color-mix(in srgb, var(--muted) 45%, var(--line));
-  stroke-width:1.6; stroke-linecap:round; }
-svg .e-attack { fill:none; stroke:var(--mid); stroke-width:1.7;
-  stroke-dasharray:6 4; stroke-linecap:round; }
-svg .e-derive { fill:none; stroke:var(--drv); stroke-width:1.7;
-  stroke-dasharray:4 3; opacity:.88; stroke-linecap:round; }
-svg .e-ground { fill:none; stroke-width:1.2; stroke-dasharray:2 4;
+svg.svg-compact .schip .sid { font-size:11px; }
+svg.svg-compact .schip .sgr { font-size:10px; }
+svg.svg-compact .schip .sref { font-size:12.2px; font-weight:650; }
+svg .e-need { fill:none; stroke:#94a3b8; stroke-width:2; stroke-linecap:round;
+  marker-end:url(#cg-arr-need); }
+svg .e-attack { fill:none; stroke:var(--mid); stroke-width:2;
+  stroke-dasharray:6 4; stroke-linecap:round; marker-end:url(#cg-arr-attack); }
+svg .e-derive { fill:none; stroke:var(--drv); stroke-width:2.2;
+  stroke-dasharray:5 3; opacity:.92; stroke-linecap:round; marker-end:url(#cg-arr-derive); }
+svg .e-ground { fill:none; stroke-width:1.3; stroke-dasharray:2 4;
   opacity:.18; stroke-linecap:round; }
-svg.has-hover .e-ground:not(.dim) { opacity:.85; stroke-width:1.7; }
+svg.has-hover .e-ground:not(.dim) { opacity:.85; stroke-width:1.8; }
 svg .g-live { stroke:var(--ok); }
-svg .g-so { stroke:var(--bad); opacity:.88; stroke-width:1.8; }
+svg .g-so { stroke:var(--bad); opacity:.88; stroke-width:2; }
 svg .g-mid { stroke:var(--muted); }
-svg .e-dead { stroke:var(--bad); stroke-width:2.6; opacity:1; }
+svg .e-dead { stroke:var(--bad); stroke-width:2.8; opacity:1;
+  marker-end:url(#cg-arr-dead); }
+svg .tier-tag-bg { fill:var(--surface); }
+svg .tier-tag-tx { font-family:var(--mono); font-size:9.5px; font-weight:750;
+  letter-spacing:.07em; fill:var(--muted); }
+svg .tier-tag-drv .tier-tag-bg { fill:var(--drv-soft); }
+svg .tier-tag-drv .tier-tag-tx { fill:var(--drv); }
+svg .tier-tag-mid .tier-tag-bg { fill:var(--mid-soft); }
+svg .tier-tag-mid .tier-tag-tx { fill:var(--mid); }
 svg:has(.n-dead) .node:not(.n-dead):not(.now) .ctext,
 svg:has(.n-dead) .node:not(.n-dead):not(.now) .nid,
 svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-rcpt,
-svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bar { opacity:.52; }
-svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bg { stroke-opacity:.42; }
-svg:has(.e-dead) .e-need:not(.e-dead) { opacity:.35; }
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bar,
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .ico-g { opacity:.42; }
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bg { stroke-opacity:.4; }
+svg:has(.e-dead) .e-need:not(.e-dead) { opacity:.3; }
 svg.has-hover .node:not(.dim) .ctext,
 svg.has-hover .node:not(.dim) .nid,
 svg.has-hover .node:not(.dim) .card-rcpt,
 svg.has-hover .node:not(.dim) .card-bar,
+svg.has-hover .node:not(.dim) .ico-g,
 svg.has-hover .e-need:not(.dim) { opacity:1; }
 svg.has-hover .node:not(.dim) .card-bg { stroke-opacity:1; }
 .replaying .node:not(.n-live):not(.n-hole):not(.n-dead):not(.n-eval) .card-rcpt { opacity:0; }
-svg .shelf-line { stroke:var(--line); stroke-width:1; stroke-dasharray:3 3; }
+svg .shelf-line { stroke:var(--line); stroke-width:1.2; stroke-dasharray:4 4; }
 svg .shelf-lbl { fill:var(--muted); font-family:var(--mono); font-size:9.5px;
   font-weight:700; letter-spacing:.12em; }
-svg .schip .scard { fill:var(--paper); stroke:var(--line); stroke-width:1.1; }
-svg .schip.live .scard { stroke:color-mix(in srgb, var(--ok) 50%, var(--line)); }
-svg .schip.walled .scard { stroke:color-mix(in srgb, var(--mid) 55%, var(--line)); }
-svg .schip.so .scard { stroke:var(--bad); stroke-width:1.5; }
-svg .schip .sdot { fill:var(--muted); }
-svg .schip.live .sdot { fill:var(--ok); }
-svg .schip.walled .sdot { fill:var(--mid); }
-svg .schip.so .sdot { fill:var(--bad); }
-svg .schip .sid { fill:var(--ink); font-family:var(--mono); font-size:11px;
-  font-weight:700; }
+svg .schip .scard { fill:var(--card); stroke:var(--line); stroke-width:1.2; }
+svg .schip.live .scard { fill:var(--ok-soft); stroke:var(--ok-line); }
+svg .schip.walled .scard { fill:var(--mid-soft); stroke:var(--mid-line); }
+svg .schip.so .scard { fill:var(--bad-soft); stroke:var(--bad); stroke-width:1.6; }
+svg .schip .ico-bg { fill:var(--muted); }
+svg .schip.live .ico-bg { fill:var(--ok); }
+svg .schip.walled .ico-bg { fill:var(--mid); }
+svg .schip.so .ico-bg { fill:var(--bad); }
+svg .schip .sid { fill:var(--muted); font-family:var(--mono); font-size:10px; font-weight:700; }
 svg .schip .sgr { fill:var(--muted); font-family:var(--mono); font-size:8.5px;
   font-weight:700; letter-spacing:.04em; }
 svg .schip.live .sgr { fill:var(--ok); }
 svg .schip.walled .sgr { fill:var(--mid); }
 svg .schip.so .sgr { fill:var(--bad); }
-svg .schip .sref { fill:var(--ink2); font-family:var(--sans); font-size:10.5px; }
+svg .schip .sref { fill:var(--ink); font-family:var(--sans); font-size:11px; font-weight:600; }
+
 .mapwrap a[data-id] { transition:opacity .25s ease; }
 .mapwrap a[data-id]:hover .card-bg,
-.mapwrap a[data-id]:hover .scard { stroke-width:2; }
+.mapwrap a[data-id]:hover .scard { stroke-width:2.2; }
 .mapwrap .dim { opacity:.12; }
 .mapwrap g[id^="mn-"], .mapwrap g[id^="mc-"] { transform-box:fill-box;
   transform-origin:center; transition:opacity .45s ease,
@@ -275,21 +361,20 @@ path.fut { opacity:0; }
   50% { transform:scale(1.03); } }
 g.now { animation:cg-pulse .75s ease-in-out 2; }
 .replaybar { display:flex; gap:8px; align-items:center; flex-wrap:wrap;
-  font:12px var(--mono); margin:4px 0 10px; }
-.replaybar button, .replaybar select { font:600 11.5px var(--mono);
-  padding:5px 12px; border:1px solid var(--line); background:var(--card);
-  color:var(--ink); border-radius:7px; cursor:pointer; }
+  font:12px var(--sans); margin:4px 0 10px; }
+.replaybar button, .replaybar select { font:600 12px var(--sans);
+  padding:6px 13px; border:1px solid var(--line); background:var(--card);
+  color:var(--ink); border-radius:8px; cursor:pointer; }
 .replaybar button:hover { border-color:var(--accent); color:var(--accent); }
 .replaybar .ractive, #rscrub { display:none; }
 .replaying .replaybar .ractive { display:inline-flex; gap:6px; align-items:center; }
-.replaying #rscrub { display:inline-block; flex:1; min-width:120px;
-  accent-color:var(--accent); }
-#rstep { color:var(--muted); font-size:11px; }
+.replaying #rscrub { display:inline-block; flex:1; min-width:120px; accent-color:var(--accent); }
+#rstep { color:var(--muted); font-size:11.5px; font-family:var(--mono); }
 .capbar { display:none; position:relative; overflow:hidden;
   background:var(--card); border:1px solid var(--line);
-  border-left:4px solid var(--accent); border-radius:10px;
-  padding:10px 15px 13px; min-height:68px; font:13.5px/1.45 var(--sans);
-  color:var(--ink); margin:0 0 10px; box-shadow:var(--shadow);
+  border-left:4px solid var(--accent); border-radius:12px;
+  padding:11px 15px 14px; min-height:68px; font:14px/1.42 var(--sans);
+  color:var(--ink); margin:0 0 12px; box-shadow:var(--shadow);
   transition:opacity .2s ease, transform .2s ease; }
 .capbar.cap-bad { border-left-color:var(--bad); }
 .capbar.cap-ok { border-left-color:var(--ok); }
@@ -301,13 +386,13 @@ g.now { animation:cg-pulse .75s ease-in-out 2; }
   gap:8px; margin-bottom:4px; }
 .capbar .ek { display:inline-block; font:700 10.5px var(--mono);
   letter-spacing:.06em; color:var(--accent); background:var(--accent-soft);
-  padding:2px 8px; border-radius:5px; }
+  padding:2px 9px; border-radius:999px; }
 .capbar.cap-bad .ek { color:var(--bad); background:var(--bad-soft); }
 .capbar.cap-ok .ek { color:var(--ok); background:var(--ok-soft); }
 .capbar.cap-drv .ek { color:var(--drv); background:var(--drv-soft); }
 .capbar.cap-mid .ek { color:var(--mid); background:var(--mid-soft); }
 .capbar .ecnt { font:600 11px var(--mono); color:var(--muted); }
-.capbar .ecap { color:var(--ink); overflow-wrap:anywhere; }
+.capbar .ecap { color:var(--ink); font-weight:600; overflow-wrap:anywhere; }
 .capbar .cprog { position:absolute; left:0; bottom:0; height:3px;
   background:var(--accent); transition:width .25s ease; }
 .capbar.cap-bad .cprog { background:var(--bad); }
@@ -319,81 +404,80 @@ g.now { animation:cg-pulse .75s ease-in-out 2; }
   padding-top:8px; margin-top:12px; }
 .replaying #rlog { display:block; }
 #rlog b { color:var(--accent); display:inline-block; min-width:96px; }
-.badge.linch { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 45%, transparent);
-  background:var(--ok-soft); font-weight:700; }
-.badge.attack { color:var(--mid); border-color:color-mix(in srgb, var(--mid) 45%, transparent);
-  background:var(--mid-soft); font-weight:700; }
-table { border-collapse:collapse; width:100%; font-size:14px;
-  background:var(--card); border:1px solid var(--line); border-radius:10px;
+
+/* Sources Cards / Table */
+table.sources { border-collapse:collapse; width:100%; font-size:14px;
+  background:var(--card); border:1px solid var(--line); border-radius:14px;
   overflow:hidden; box-shadow:var(--shadow); }
-th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line);
-  vertical-align:top; }
-tbody tr:last-child td { border-bottom:none; }
-th { font:700 10.5px var(--mono); letter-spacing:.09em; text-transform:uppercase;
-  color:var(--muted); background:var(--surface); }
+table.sources th, table.sources td { text-align:left; padding:12px 14px;
+  border-bottom:1px solid var(--line); vertical-align:top; }
+table.sources tbody tr:last-child td { border-bottom:none; }
+table.sources th { font:700 10.5px var(--mono); letter-spacing:.08em;
+  text-transform:uppercase; color:var(--muted); background:var(--surface); }
 td.mono, .mono { font-family:var(--mono); font-size:12px; font-weight:600; }
-blockquote { margin:6px 0 0; padding:4px 12px; border-left:3px solid var(--line);
-  color:var(--ink2); font-size:13px; font-style:italic; }
-details { margin:28px 0; }
-summary { cursor:pointer; font:600 13px var(--mono); color:var(--muted); }
+.src-head { display:flex; align-items:center; gap:10px; }
+.src-title { font-weight:650; color:var(--ink); text-decoration:none; }
+a.src-title:hover { color:var(--accent); text-decoration:underline; }
+details.src-drawer { margin:6px 0 0; }
+details.src-drawer > summary { list-style:none; cursor:pointer;
+  font:600 12px var(--sans); color:var(--muted); display:inline-flex;
+  align-items:center; gap:5px; }
+details.src-drawer > summary::-webkit-details-marker { display:none; }
+.src-att { margin-top:8px; font-size:13px; color:var(--ink2); line-height:1.5; }
+blockquote { margin:6px 0 0; padding:6px 12px; border-left:3px solid var(--line);
+  color:var(--ink2); font-size:13px; font-style:italic; background:var(--surface);
+  border-radius:0 8px 8px 0; }
+details#sec-trail { margin:28px 0; }
+details#sec-trail > summary { cursor:pointer; font:600 12.5px var(--mono); color:var(--muted); }
 .trailbox { background:var(--card); border:1px solid var(--line);
-  border-radius:10px; padding:12px 16px; font:11.5px/1.9 var(--mono);
+  border-radius:12px; padding:12px 16px; font:11.5px/1.9 var(--mono);
   overflow-x:auto; margin-top:10px; box-shadow:var(--shadow); }
 .tline { white-space:nowrap; }
-.tev { display:inline-block; min-width:104px; color:var(--accent);
-  font-weight:700; }
-.ledger { background:color-mix(in srgb, var(--bad) 5%, var(--card));
-  border:1.5px solid color-mix(in srgb, var(--bad) 55%, var(--line));
-  border-radius:8px; padding:12px 16px; margin:12px 0 4px; font-size:14px; }
-footer { margin-top:52px; color:var(--muted); font-size:12.5px;
+.tev { display:inline-block; min-width:104px; color:var(--accent); font-weight:700; }
+footer { margin-top:48px; color:var(--muted); font-size:12.5px;
   border-top:1px solid var(--line); padding-top:14px; }
 #copytext, .ptext { position:absolute; left:-9999px; top:0; }
 a { color:var(--accent); }
+
 @media (max-width: 680px) {
-  body { font-size:15px; line-height:1.6; }
+  body { font-size:15px; line-height:1.55; }
   header.top { flex-wrap:nowrap; padding:9px 14px; gap:8px; }
   .brand { font-size:11px; letter-spacing:.1em; }
-  nav.toc { display:none; }
-  .chip { font-size:10.5px; padding:3px 9px; max-width:44vw;
+  nav.toc, .map-legend .desk-only { display:none; }
+  .chip { font-size:10.5px; padding:4px 9px; max-width:46vw;
     overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #copybtn { padding:5px 10px; font-size:11.5px; white-space:nowrap; }
-  main { padding:16px 14px 64px; }
-  h1 { font-size:21px; line-height:1.25; margin:4px 0 6px; }
-  h2 { margin:26px 0 12px; }
-  #sec-verdict h2 { margin-top:14px; }
-  .verdict-card { padding:14px 14px; }
-  .verdict-line { font-size:16.5px; }
-  .stats { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px;
-    margin:12px 0 0; }
-  .stat { padding:8px 10px; }
-  .stat b { font-size:13px; }
-  article.passage { padding:12px 14px; }
-  .map-hint { display:block; }
+  #copybtn { padding:5px 10px; font-size:12px; white-space:nowrap; }
+  main { padding:14px 14px 64px; }
+  h1 { font-size:20px; line-height:1.26; }
+  h2 { margin:28px 0 10px; }
+  .verdict-card { padding:18px 16px 16px; border-radius:16px; }
+  .v-emblem { width:40px; height:40px; border-radius:12px; }
+  .verdict-line { font-size:17px; }
+  .stats { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  article.passage { padding:14px 15px; }
   .mapwrap { position:static; left:auto; transform:none; width:100%;
-    padding:10px 8px; border-radius:10px; }
-  .mapwrap svg:not(.svg-compact) { min-width:620px; }
-  ul.tree ul { padding-left:12px; margin:6px 0 6px 3px; }
-  .claim-line { padding:7px 9px; background:var(--card);
-    border:1px solid var(--line); border-radius:8px; }
-  .badge-row { margin:6px 0 0 0; }
-  .badge { font-size:10.5px; padding:3px 7px; }
-  table, thead, tbody, tr, td { display:block; width:100%; }
-  table { background:transparent; border:none; box-shadow:none; overflow:visible; }
-  thead { display:none; }
-  tbody tr { background:var(--card); border:1px solid var(--line);
-    border-radius:10px; padding:10px 12px; margin-bottom:10px;
-    box-shadow:var(--shadow); }
-  tbody td { border-bottom:none; padding:3px 0; overflow-wrap:anywhere; }
-  tbody td:first-child { font-size:12px; color:var(--muted); }
-  tbody td:nth-child(4) { margin-top:6px; padding-top:6px;
-    border-top:1px dashed var(--line); font-size:13px; }
+    padding:10px 6px 8px; border-radius:14px; }
+  .mapwrap svg { width:100%; min-width:0; }
+  .fcard-sub { margin-left:10px; padding-left:10px; }
+  .fcard-body { padding-left:15px; }
+  table.sources, table.sources thead, table.sources tbody,
+  table.sources tr, table.sources td { display:block; width:100%; }
+  table.sources { background:transparent; border:none; box-shadow:none; overflow:visible; }
+  table.sources thead { display:none; }
+  table.sources tbody tr { background:var(--card); border:1px solid var(--line);
+    border-radius:14px; padding:13px 14px; margin-bottom:10px; box-shadow:var(--shadow); }
+  table.sources tbody tr.row-walled { background:var(--mid-soft); border-color:var(--mid-line); }
+  table.sources tbody td { border-bottom:none; padding:2px 0; overflow-wrap:anywhere; }
+  table.sources tbody td.col-id { display:none; }
+  table.sources tbody td.col-att { margin-top:6px; padding-top:6px;
+    border-top:1px dashed var(--line); }
 }
 @media print {
   header.top { position:static; backdrop-filter:none; }
-  #copybtn, .pcopy, nav.toc, .map-hint { display:none; }
-  :root { --ink:#1a1613; --paper:#fff; --card:#fff; --surface:#f5f3ee;
-    --line:#ccc; --muted:#555; --shadow:none; }
-  article.passage, .trailbox, .stat, .ledger, .verdict-card, .mapwrap {
+  #copybtn, .pcopy, nav.toc { display:none; }
+  :root { --ink:#0f172a; --paper:#fff; --card:#fff; --surface:#f8fafc;
+    --line:#cbd5e1; --muted:#475569; --shadow:none; }
+  article.passage, .trailbox, .stat, .ledger, .verdict-card, .mapwrap, .fcard {
     break-inside:avoid; }
 }
 
@@ -421,13 +505,13 @@ body:has(.framemode) .rmain { padding:14px 16px 16px; }
 .rmain.compact .framemode .capbar { min-height:78px; }
 .framemode .mapwrap { box-shadow:none; }
 </style></head><body>
-<div class='rmain' style='max-width:904px'>
-<div class='rhead'><span class='brand'>CLAIMGROUND REPLAY</span><span class='chip REFUTED'>REFUTED(c6: ungroundable)</span></div>
+<div class='rmain' style='max-width:920px'>
+<div class='rhead'><span class='brand'>CLAIMGROUND REPLAY</span><span class='chip REFUTED'><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4.2 4.2L11.8 11.8M11.8 4.2L4.2 11.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>REFUTED(c6: ungroundable)</span></span></div>
 <div class='rtitle'>An autonomous seeding robot plants a quarter-acre plot at lower cost per bed than hired labor within one season</div>
 <div id='replayroot'>
 <div class='replaybar'><button id='rplay'>replay the run</button><span class='ractive'><button id='rpause'>pause</button><button id='rprev'>&lt;</button><button id='rnext'>&gt;</button><select id='rspeed'><option value='1400'>slow</option><option value='900' selected>normal</option><option value='450'>fast</option></select></span><input type='range' id='rscrub' min='0' max='34' value='0'><span id='rstep' class='ractive'></span></div>
 <div class='capbar' id='capbar'></div>
-<div class='mapwrap'><svg viewBox='0 0 840 718' style='width:100%;max-width:840px'><defs><filter id="cg-sh" x="-8%" y="-10%" width="116%" height="126%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#1f1b16" flood-opacity="0.07"/></filter></defs><g class="cg-shelf"><line x1="24" y1="582" x2="816" y2="582" class="shelf-line"/><text x="24" y="595" class="shelf-lbl">SOURCES</text></g><g class="cg-edges"><path id="me-c1-c2" d="M420 122 C 420 143, 150 147, 150 168" class="e-need" data-kind="need" data-from="c1" data-to="c2"><title>c1 needs c2</title></path><path id="me-c1-c3" d="M420 122 C 420 143, 420 147, 420 168" class="e-need" data-kind="need" data-from="c1" data-to="c3"><title>c1 needs c3</title></path><path id="me-c1-c4" d="M420 122 C 420 143, 690 147, 690 168" class="e-need" data-kind="need" data-from="c1" data-to="c4"><title>c1 needs c4</title></path><path id="me-c1-c5" d="M420 122 C 420 198, 150 214, 150 290" class="e-need" data-kind="need" data-from="c1" data-to="c5"><title>c1 needs c5</title></path><path id="me-c1-c6" d="M420 122 C 420 198, 420 214, 420 290" class="e-need e-dead" data-kind="need" data-from="c1" data-to="c6"><title>c1 needs c6</title></path><path id="me-c1-a1" d="M420 122 C 420 198, 690 214, 690 290" class="e-attack" data-kind="attack" data-from="c1" data-to="a1"><title>c1 is attacked by a1</title></path><path id="me-a1-a2" d="M690 394 C 690 415, 285 419, 285 440" class="e-need" data-kind="need" data-from="a1" data-to="a2"><title>a1 needs a2</title></path><path id="me-a1-a3" d="M690 394 C 690 415, 555 419, 555 440" class="e-need" data-kind="need" data-from="a1" data-to="a3"><title>a1 needs a3</title></path><path id="mg-c2-s1" d="M150 272 C 150 420, 228 454, 228 602" class="e-ground g-live" data-kind="ground" data-from="c2" data-to="s1"><title>s1 grounds c2 @ product pricing section near top of page [LIVE] :: &quot;$7,995.00&quot;</title></path><path id="mg-c3-s1" d="M420 272 C 420 420, 228 454, 228 602" class="e-ground g-live" data-kind="ground" data-from="c3" data-to="s1"><title>s1 grounds c3 @ Nominal machine dimensions section [LIVE] :: &quot;Width: Up to 1.5m (Genesis) or 3m (Genesis XL); Length: Up to 3m (Genesis) or 6m (Genesis XL)&quot;</title></path><path id="mg-c4-s3" d="M690 272 C 690 420, 612 454, 612 602" class="e-ground g-live" data-kind="ground" data-from="c4" data-to="s3"><title>s3 grounds c4 @ Wages &amp; Employment Trends section, 2025 BLS wage data [LIVE] :: &quot;$17.15 hourly, $35,660 annual&quot;</title></path><path id="mg-c5-s4" d="M150 394 C 150 513, 228 539, 228 658" class="e-ground g-live" data-kind="ground" data-from="c5" data-to="s4"><title>s4 grounds c5 @ Description section under main product heading [LIVE] :: &quot;With the JP5 you can quickly plant up to 10 rows with just two passes on a 30″ bed.&quot;</title></path><path id="mg-a2-s1" d="M285 544 C 285 570, 228 576, 228 602" class="e-ground g-live" data-kind="ground" data-from="a2" data-to="s1"><title>s1 grounds a2 @ product pricing section + Nominal machine dimensions section [LIVE] :: &quot;$7,995.00 ... Width: Up to 3m (Genesis XL); Length: Up to 6m (Genesis XL)&quot;</title></path><path id="mg-a3-s5" d="M555 544 C 555 595, 420 607, 420 658" class="e-ground g-live" data-kind="ground" data-from="a3" data-to="s5"><title>s5 grounds a3 @ Scaleable with more robots feature section [LIVE] :: &quot;We suggest the FD20 for fields between 20 and 30 hectares, depending on the crops grown&quot;</title></path><path id="mg-a3-s6" d="M555 544 C 555 595, 612 607, 612 658" class="e-ground g-live" data-kind="ground" data-from="a3" data-to="s6"><title>s6 grounds a3 @ [PRICE] ALERT section and main product header [LIVE] :: &quot;$60,000&quot;</title></path></g><g class="cg-nodes"><g id="mn-c1" class="node n-root n-dead"><title>An autonomous seeding robot plants a quarter-acre plot at lower cost per bed than hired labor within one season</title><rect class="card-bg" x="210" y="18" width="420" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="211" y="28" width="4" height="84" rx="2"/><text class="nid" x="224" y="38">c1</text><g class="pill-dead"><rect class="pill-bg" x="584" y="26" width="36" height="16" rx="4"/><text class="pill-tx" x="602" y="37" text-anchor="middle">DEAD</text></g><text class="ctext" x="224" y="57">An autonomous seeding robot plants a quarter-acre plot</text><text class="ctext" x="224" y="73">at lower cost per bed than hired labor within one</text><text class="ctext" x="224" y="89">season</text><g class="card-rcpt"><line class="card-div" x1="222" y1="99" x2="618" y2="99"/><text class="card-rcpt-tx rf-bad" x="224" y="113">✕ broken at c6 (ungroundable)</text></g></g><g id="mn-c2" class="node n-live"><title>A garden-bed-scale autonomous seeding robot can be bought today for about $8,000</title><rect class="card-bg" x="24" y="168" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="25" y="178" width="4" height="84" rx="2"/><text class="nid" x="38" y="188">c2</text><text class="ctext" x="38" y="207">A garden-bed-scale autonomous</text><text class="ctext" x="38" y="223">seeding robot can be bought</text><text class="ctext" x="38" y="239">today for about $8,000</text><g class="card-rcpt"><line class="card-div" x1="36" y1="249" x2="264" y2="249"/><text class="card-rcpt-tx rf-ok" x="38" y="263">✓ s1 · FarmBot Genesis XL v1.8 p…</text></g></g><g id="mn-c3" class="node n-live"><title>The largest garden-scale autonomous seeder covers at most 3 by 6 meters, 18 square meters</title><rect class="card-bg" x="294" y="168" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="295" y="178" width="4" height="84" rx="2"/><text class="nid" x="308" y="188">c3</text><text class="ctext" x="308" y="207">The largest garden-scale</text><text class="ctext" x="308" y="223">autonomous seeder covers at</text><text class="ctext" x="308" y="239">most 3 by 6 meters, 18 square…</text><g class="card-rcpt"><line class="card-div" x1="306" y1="249" x2="534" y2="249"/><text class="card-rcpt-tx rf-ok" x="308" y="263">✓ s1 · FarmBot Genesis XL v1.8 p…</text></g></g><g id="mn-c4" class="node n-live"><title>Hired crop labor costs about $17 per hour at the US median</title><rect class="card-bg" x="564" y="168" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="565" y="178" width="4" height="84" rx="2"/><text class="nid" x="578" y="188">c4</text><text class="ctext" x="578" y="207">Hired crop labor costs about</text><text class="ctext" x="578" y="223">$17 per hour at the US median</text><g class="card-rcpt"><line class="card-div" x1="576" y1="249" x2="804" y2="249"/><text class="card-rcpt-tx rf-ok" x="578" y="263">✓ s3 · O*NET OnLine 45-2092.00 s…</text></g></g><g id="mn-c5" class="node n-live"><title>A walk-behind push seeder lets one worker seed a full 30-inch bed in one or two walking passes</title><rect class="card-bg" x="24" y="290" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="25" y="300" width="4" height="84" rx="2"/><text class="nid" x="38" y="310">c5</text><text class="ctext" x="38" y="329">A walk-behind push seeder lets</text><text class="ctext" x="38" y="345">one worker seed a full 30-inch</text><text class="ctext" x="38" y="361">bed in one or two walking pass…</text><g class="card-rcpt"><line class="card-div" x1="36" y1="371" x2="264" y2="371"/><text class="card-rcpt-tx rf-ok" x="38" y="385">✓ s4 · Paperpot Co</text></g></g><g id="mn-c6" class="node n-linch n-hole n-dead"><title>Amortized over one season, the robot&#x27;s cost per bed planted is lower than the hired-labor cost per bed</title><rect class="card-bg" x="294" y="290" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="295" y="300" width="4" height="84" rx="2"/><text class="nid" x="308" y="310">c6</text><g class="pill-hole"><rect class="pill-bg" x="500" y="298" width="36" height="16" rx="4"/><text class="pill-tx" x="518" y="309" text-anchor="middle">HOLE</text></g><g class="pill-linch"><rect class="pill-bg" x="435" y="298" width="60" height="16" rx="4"/><text class="pill-tx" x="465" y="309" text-anchor="middle">LINCHPIN</text></g><text class="ctext" x="308" y="329">Amortized over one season, the</text><text class="ctext" x="308" y="345">robot&#x27;s cost per bed planted is</text><text class="ctext" x="308" y="361">lower than the hired-labor cos…</text><g class="card-rcpt"><line class="card-div" x1="306" y1="371" x2="534" y2="371"/><text class="card-rcpt-tx rf-bad" x="308" y="385">✕ HOLE: No source supports the co…</text></g></g><g id="mn-a1" class="node n-attack"><title>A quarter acre is far too small to amortize any autonomous seeder&#x27;s capital cost within one season</title><rect class="card-bg" x="564" y="290" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="565" y="300" width="4" height="84" rx="2"/><text class="nid" x="578" y="310">a1</text><g class="pill-attack"><rect class="pill-bg" x="758" y="298" width="48" height="16" rx="4"/><text class="pill-tx" x="782" y="309" text-anchor="middle">ATTACK</text></g><text class="ctext" x="578" y="329">A quarter acre is far too small</text><text class="ctext" x="578" y="345">to amortize any autonomous</text><text class="ctext" x="578" y="361">seeder&#x27;s capital cost within o…</text><g class="card-rcpt"><line class="card-div" x1="576" y1="371" x2="804" y2="371"/><text class="card-rcpt-tx rf-muted" x="578" y="385">needs 2 premises</text></g></g><g id="mn-a2" class="node n-live"><title>Garden-scale automation costs thousands of dollars while covering only a few beds</title><rect class="card-bg" x="159" y="440" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="160" y="450" width="4" height="84" rx="2"/><text class="nid" x="173" y="460">a2</text><text class="ctext" x="173" y="479">Garden-scale automation costs</text><text class="ctext" x="173" y="495">thousands of dollars while</text><text class="ctext" x="173" y="511">covering only a few beds</text><g class="card-rcpt"><line class="card-div" x1="171" y1="521" x2="399" y2="521"/><text class="card-rcpt-tx rf-ok" x="173" y="535">✓ s1 · FarmBot Genesis XL v1.8 p…</text></g></g><g id="mn-a3" class="node n-live"><title>Field-scale seeding robots cost tens of thousands of dollars and are designed for fields of 20 to 30 hectares</title><rect class="card-bg" x="429" y="440" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="430" y="450" width="4" height="84" rx="2"/><text class="nid" x="443" y="460">a3</text><text class="ctext" x="443" y="479">Field-scale seeding robots cost</text><text class="ctext" x="443" y="495">tens of thousands of dollars</text><text class="ctext" x="443" y="511">and are designed for fields of…</text><g class="card-rcpt"><line class="card-div" x1="441" y1="521" x2="669" y2="521"/><text class="card-rcpt-tx rf-ok" x="443" y="535">✓ s5, s6 · LIVE</text></g></g><g id="mc-s1" class="schip live"><title>FarmBot Genesis XL v1.8 product page [LIVE]</title><rect class="scard" x="139" y="602" width="178" height="46" rx="8"/><circle class="sdot" cx="152" cy="616" r="3.5"/><text class="sid" x="161" y="620">s1</text><text class="sgr" x="307" y="619" text-anchor="end">LIVE</text><text class="sref" x="151" y="637">FarmBot Genesis XL v1…</text></g><g id="mc-s2" class="schip walled"><title>BLS OES 45-2092 Farmworkers and Laborers, Crop (current) [WALLED]</title><rect class="scard" x="331" y="602" width="178" height="46" rx="8"/><circle class="sdot" cx="344" cy="616" r="3.5"/><text class="sid" x="353" y="620">s2</text><text class="sgr" x="499" y="619" text-anchor="end">WALLED</text><text class="sref" x="343" y="637">BLS OES 45-2092 Farmwo…</text></g><g id="mc-s3" class="schip live"><title>O*NET OnLine 45-2092.00 summary (republishes BLS wage data) [LIVE]</title><rect class="scard" x="523" y="602" width="178" height="46" rx="8"/><circle class="sdot" cx="536" cy="616" r="3.5"/><text class="sid" x="545" y="620">s3</text><text class="sgr" x="691" y="619" text-anchor="end">LIVE</text><text class="sref" x="535" y="637">O*NET OnLine 45-2092.0…</text></g><g id="mc-s4" class="schip live"><title>Paperpot Co, Jang JP5 seeder product page [LIVE]</title><rect class="scard" x="139" y="658" width="178" height="46" rx="8"/><circle class="sdot" cx="152" cy="672" r="3.5"/><text class="sid" x="161" y="676">s4</text><text class="sgr" x="307" y="675" text-anchor="end">LIVE</text><text class="sref" x="151" y="693">Paperpot Co</text></g><g id="mc-s5" class="schip live"><title>FarmDroid FD20 product page [LIVE]</title><rect class="scard" x="331" y="658" width="178" height="46" rx="8"/><circle class="sdot" cx="344" cy="672" r="3.5"/><text class="sid" x="353" y="676">s5</text><text class="sgr" x="499" y="675" text-anchor="end">LIVE</text><text class="sref" x="343" y="693">FarmDroid FD20 product…</text></g><g id="mc-s6" class="schip live"><title>Robotomated FD20 review page [LIVE]</title><rect class="scard" x="523" y="658" width="178" height="46" rx="8"/><circle class="sdot" cx="536" cy="672" r="3.5"/><text class="sid" x="545" y="676">s6</text><text class="sgr" x="691" y="675" text-anchor="end">LIVE</text><text class="sref" x="535" y="693">Robotomated FD20 revie…</text></g></g></svg></div>
+<div class='mapwrap'><svg viewBox='0 0 856 718' style='width:100%;max-width:856px'><defs><filter id="cg-sh" x="-8%" y="-10%" width="116%" height="126%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/></filter><marker id="cg-arr-need" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1.5L9 5L1 8.5z" fill="var(--muted)"/></marker><marker id="cg-arr-derive" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M1 1.5L9 5L1 8.5z" fill="var(--drv)"/></marker><marker id="cg-arr-attack" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1.5L9 5L1 8.5z" fill="var(--mid)"/></marker><marker id="cg-arr-dead" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M1 1.5L9 5L1 8.5z" fill="var(--bad)"/></marker></defs><g class="cg-shelf"><line x1="24" y1="582" x2="832" y2="582" class="shelf-line"/><text x="24" y="595" class="shelf-lbl">SOURCES</text></g><g class="cg-edges"><path id="me-c1-c2" d="M428 116 C 428 138, 152 140, 152 162" class="e-need" data-kind="need" data-from="c1" data-to="c2"><title>c1 needs c2</title></path><path id="me-c1-c3" d="M428 116 C 428 138, 428 140, 428 162" class="e-need" data-kind="need" data-from="c1" data-to="c3"><title>c1 needs c3</title></path><path id="me-c1-c4" d="M428 116 C 428 138, 704 140, 704 162" class="e-need" data-kind="need" data-from="c1" data-to="c4"><title>c1 needs c4</title></path><path id="me-c1-c5" d="M428 116 C 428 197, 152 203, 152 284" class="e-need" data-kind="need" data-from="c1" data-to="c5"><title>c1 needs c5</title></path><path id="me-c1-c6" d="M428 116 C 428 197, 428 203, 428 284" class="e-need e-dead" data-kind="need" data-from="c1" data-to="c6"><title>c1 needs c6</title></path><path id="me-c1-a1" d="M428 116 C 428 197, 704 203, 704 284" class="e-attack" data-kind="attack" data-from="c1" data-to="a1"><title>c1 is attacked by a1</title></path><path id="me-a1-a2" d="M704 392 C 704 414, 290 416, 290 438" class="e-need" data-kind="need" data-from="a1" data-to="a2"><title>a1 needs a2</title></path><path id="me-a1-a3" d="M704 392 C 704 414, 566 416, 566 438" class="e-need" data-kind="need" data-from="a1" data-to="a3"><title>a1 needs a3</title></path><path id="mg-c2-s1" d="M152 270 C 152 419, 228 453, 228 602" class="e-ground g-live" data-kind="ground" data-from="c2" data-to="s1"><title>s1 grounds c2 @ product pricing section near top of page [LIVE] :: &quot;$7,995.00&quot;</title></path><path id="mg-c3-s1" d="M428 270 C 428 419, 228 453, 228 602" class="e-ground g-live" data-kind="ground" data-from="c3" data-to="s1"><title>s1 grounds c3 @ Nominal machine dimensions section [LIVE] :: &quot;Width: Up to 1.5m (Genesis) or 3m (Genesis XL); Length: Up to 3m (Genesis) or 6m (Genesis XL)&quot;</title></path><path id="mg-c4-s3" d="M704 270 C 704 419, 628 453, 628 602" class="e-ground g-live" data-kind="ground" data-from="c4" data-to="s3"><title>s3 grounds c4 @ Wages &amp; Employment Trends section, 2025 BLS wage data [LIVE] :: &quot;$17.15 hourly, $35,660 annual&quot;</title></path><path id="mg-c5-s4" d="M152 392 C 152 512, 228 538, 228 658" class="e-ground g-live" data-kind="ground" data-from="c5" data-to="s4"><title>s4 grounds c5 @ Description section under main product heading [LIVE] :: &quot;With the JP5 you can quickly plant up to 10 rows with just two passes on a 30″ bed.&quot;</title></path><path id="mg-a2-s1" d="M290 546 C 290 571, 228 577, 228 602" class="e-ground g-live" data-kind="ground" data-from="a2" data-to="s1"><title>s1 grounds a2 @ product pricing section + Nominal machine dimensions section [LIVE] :: &quot;$7,995.00 ... Width: Up to 3m (Genesis XL); Length: Up to 6m (Genesis XL)&quot;</title></path><path id="mg-a3-s5" d="M566 546 C 566 596, 428 608, 428 658" class="e-ground g-live" data-kind="ground" data-from="a3" data-to="s5"><title>s5 grounds a3 @ Scaleable with more robots feature section [LIVE] :: &quot;We suggest the FD20 for fields between 20 and 30 hectares, depending on the crops grown&quot;</title></path><path id="mg-a3-s6" d="M566 546 C 566 596, 628 608, 628 658" class="e-ground g-live" data-kind="ground" data-from="a3" data-to="s6"><title>s6 grounds a3 @ [PRICE] ALERT section and main product header [LIVE] :: &quot;$60,000&quot;</title></path></g><g class="cg-nodes"><g id="mn-c1" class="node n-root n-dead"><title>An autonomous seeding robot plants a quarter-acre plot at lower cost per bed than hired labor within one season</title><rect class="card-bg" x="208" y="18" width="440" height="98" rx="12" filter="url(#cg-sh)"/><rect class="card-bar" x="209" y="28" width="4.5" height="78" rx="2.2"/><g class="ico-g"><circle class="ico-bg" cx="230.0" cy="37.0" r="9.0"/><g transform="translate(223.5 30.5) scale(0.818)"><path class="ico-fg" d="M4.4 4.4L11.6 11.6M11.6 4.4L4.4 11.6"/></g></g><text class="nid" x="246" y="41">c1</text><g class="pill-dead"><rect class="pill-bg" x="584" y="27" width="52" height="17" rx="9.5"/><text class="pill-tx" x="610" y="39" text-anchor="middle">BROKEN</text></g><text class="ctext" x="223" y="60">An autonomous seeding robot plants a</text><text class="ctext" x="223" y="76">quarter-acre plot at lower cost per bed than hi…</text><g class="card-rcpt"><line class="card-div" x1="222" y1="92" x2="634" y2="92"/><text class="card-rcpt-tx rf-bad" x="223" y="107">Broken at c6 (ungroundable)</text></g></g><g id="mn-c2" class="node n-live"><title>A garden-bed-scale autonomous seeding robot can be bought today for about $8,000</title><rect class="card-bg" x="24" y="166" width="256" height="104" rx="12" filter="url(#cg-sh)"/><rect class="card-bar" x="25" y="176" width="4.5" height="84" rx="2.2"/><g class="ico-g"><circle class="ico-bg" cx="46.0" cy="185.0" r="9.0"/><g transform="translate(39.5 178.5) scale(0.818)"><path class="ico-fg" d="M3.4 8.4L6.6 11.5L12.7 4.9"/></g></g><text class="nid" x="62" y="189">c2</text><text class="ctext" x="39" y="208">A garden-bed-scale autonomous</text><text class="ctext" x="39" y="224">seeding robot can be bought</text><text class="ctext" x="39" y="240">today for about $8,000</text><g class="card-rcpt"><line class="card-div" x1="38" y1="246" x2="266" y2="246"/><text class="card-rcpt-tx rf-ok" x="39" y="261">FarmBot Genesis XL v1.8 produc…</text></g></g><g id="mn-c3" class="node n-live"><title>The largest garden-scale autonomous seeder covers at most 3 by 6 meters, 18 square meters</title><rect class="card-bg" x="300" y="166" width="256" height="104" rx="12" filter="url(#cg-sh)"/><rect class="card-bar" x="301" y="176" width="4.5" height="84" rx="2.2"/><g class="ico-g"><circle class="ico-bg" cx="322.0" cy="185.0" r="9.0"/><g transform="translate(315.5 178.5) scale(0.818)"><path class="ico-fg" d="M3.4 8.4L6.6 11.5L12.7 4.9"/></g></g><text class="nid" x="338" y="189">c3</text><text class="ctext" x="315" y="208">The largest garden-scale</text><text class="ctext" x="315" y="224">autonomous seeder covers at</text><text class="ctext" x="315" y="240">most 3 by 6 meters, 18 squar…</text><g class="card-rcpt"><line class="card-div" x1="314" y1="246" x2="542" y2="246"/><text class="card-rcpt-tx rf-ok" x="315" y="261">FarmBot Genesis XL v1.8 produc…</text></g></g><g id="mn-c4" class="node n-live"><title>Hired crop labor costs about $17 per hour at the US median</title><rect class="card-bg" x="576" y="166" width="256" height="104" rx="12" filter="url(#cg-sh)"/><rect class="card-bar" x="577" y="176" width="4.5" height="84" rx="2.2"/><g class="ico-g"><circle class="ico-bg" cx="598.0" cy="185.0" r="9.0"/><g transform="translate(591.5 178.5) scale(0.818)"><path class="ico-fg" d="M3.4 8.4L6.6 11.5L12.7 4.9"/></g></g><text class="nid" x="614" y="189">c4</text><text class="ctext" x="591" y="208">Hired crop labor costs about</text><text class="ctext" x="591" y="224">$17 per hour at the US median</text><g class="card-rcpt"><line class="card-div" x1="590" y1="246" x2="818" y2="246"/><text class="card-rcpt-tx rf-ok" x="591" y="261">O*NET OnLine 45-2092.00 summary</text></g></g><g id="mn-c5" class="node n-live"><title>A walk-behind push seeder lets one worker seed a full 30-inch bed in one or two walking passes</title><rect class="card-bg" x="24" y="288" width="256" height="104" rx="12" filter="url(#cg-sh)"/><rect class="card-bar" x="25" y="298" width="4.5" height="84" rx="2.2"/><g class="ico-g"><circle class="ico-bg" cx="46.0" cy="307.0" r="9.0"/><g transform="translate(39.5 300.5) scale(0.818)"><path class="ico-fg" d="M3.4 8.4L6.6 11.5L12.7 4.9"/></g></g><text class="nid" x="62" y="311">c5</text><text class="ctext" x="39" y="330">A walk-behind push seeder</text><text class="ctext" x="39" y="346">lets one worker seed a full</text><text class="ctext" x="39" y="362">30-inch bed in one or two wa…</text><g class="card-rcpt"><line class="card-div" x1="38" y1="368" x2="266" y2="368"/><text class="card-rcpt-tx rf-ok" x="39" y="383">Paperpot Co</text></g></g><g id="mn-c6" class="node n-linch n-hole n-dead"><title>Amortized over one season, the robot&#x27;s cost per bed planted is lower than the hired-labor cost per bed</title><rect class="card-bg" x="300" y="288" width="256" height="104" rx="12" filter="url(#cg-sh)"/><rect class="card-bar" x="301" y="298" width="4.5" height="84" rx="2.2"/><g class="ico-g"><circle class="ico-bg" cx="322.0" cy="307.0" r="9.0"/><g transform="translate(315.5 300.5) scale(0.818)"><path class="ico-fg" d="M4.4 4.4L11.6 11.6M11.6 4.4L4.4 11.6"/></g></g><text class="nid" x="338" y="311">c6</text><g class="pill-hole"><rect class="pill-bg" x="500" y="297" width="44" height="17" rx="9.5"/><text class="pill-tx" x="522" y="309" text-anchor="middle">HOLE</text></g><text class="ctext" x="315" y="330">Amortized over one season,</text><text class="ctext" x="315" y="346">the robot&#x27;s cost per bed</text><text class="ctext" x="315" y="362">planted is lower than the hi…</text><g class="card-rcpt"><line class="card-div" x1="314" y1="368" x2="542" y2="368"/><text class="card-rcpt-tx rf-bad" x="315" y="383">Hole: No source supports the com…</text></g></g><g id="mn-a1" class="node n-attack"><title>A quarter acre is far too small to amortize any autonomous seeder&#x27;s capital cost within one season</title><rect class="card-bg" x="576" y="288" width="256" height="104" rx="12" filter="url(#cg-sh)"/><rect class="card-bar" x="577" y="298" width="4.5" height="84" rx="2.2"/><g class="ico-g"><circle class="ico-bg" cx="598.0" cy="307.0" r="9.0"/><g transform="translate(591.5 300.5) scale(0.818)"><path class="ico-fill" d="M9.1 2L3.8 9H7.9L6.9 14L12.2 7H8.1L9.1 2Z"/></g></g><text class="nid" x="614" y="311">a1</text><g class="pill-attack"><rect class="pill-bg" x="762" y="297" width="58" height="17" rx="9.5"/><text class="pill-tx" x="791" y="309" text-anchor="middle">COUNTER</text></g><text class="ctext" x="591" y="330">A quarter acre is far too</text><text class="ctext" x="591" y="346">small to amortize any</text><text class="ctext" x="591" y="362">autonomous seeder&#x27;s capital…</text><g class="card-rcpt"><line class="card-div" x1="590" y1="368" x2="818" y2="368"/><text class="card-rcpt-tx rf-muted" x="591" y="383">Needs 2 premises</text></g></g><g id="mn-a2" class="node n-live"><title>Garden-scale automation costs thousands of dollars while covering only a few beds</title><rect class="card-bg" x="162" y="442" width="256" height="104" rx="12" filter="url(#cg-sh)"/><rect class="card-bar" x="163" y="452" width="4.5" height="84" rx="2.2"/><g class="ico-g"><circle class="ico-bg" cx="184.0" cy="461.0" r="9.0"/><g transform="translate(177.5 454.5) scale(0.818)"><path class="ico-fg" d="M3.4 8.4L6.6 11.5L12.7 4.9"/></g></g><text class="nid" x="200" y="465">a2</text><text class="ctext" x="177" y="484">Garden-scale automation costs</text><text class="ctext" x="177" y="500">thousands of dollars while</text><text class="ctext" x="177" y="516">covering only a few beds</text><g class="card-rcpt"><line class="card-div" x1="176" y1="522" x2="404" y2="522"/><text class="card-rcpt-tx rf-ok" x="177" y="537">FarmBot Genesis XL v1.8 produc…</text></g></g><g id="mn-a3" class="node n-live"><title>Field-scale seeding robots cost tens of thousands of dollars and are designed for fields of 20 to 30 hectares</title><rect class="card-bg" x="438" y="442" width="256" height="104" rx="12" filter="url(#cg-sh)"/><rect class="card-bar" x="439" y="452" width="4.5" height="84" rx="2.2"/><g class="ico-g"><circle class="ico-bg" cx="460.0" cy="461.0" r="9.0"/><g transform="translate(453.5 454.5) scale(0.818)"><path class="ico-fg" d="M3.4 8.4L6.6 11.5L12.7 4.9"/></g></g><text class="nid" x="476" y="465">a3</text><text class="ctext" x="453" y="484">Field-scale seeding robots</text><text class="ctext" x="453" y="500">cost tens of thousands of</text><text class="ctext" x="453" y="516">dollars and are designed for…</text><g class="card-rcpt"><line class="card-div" x1="452" y1="522" x2="680" y2="522"/><text class="card-rcpt-tx rf-ok" x="453" y="537">s5, s6 · LIVE</text></g></g><g id="mc-s1" class="schip live"><title>FarmBot Genesis XL v1.8 product page [LIVE]</title><rect class="scard" x="135" y="602" width="186" height="46" rx="11"/><g class="ico-g"><circle class="ico-bg" cx="155.0" cy="625.0" r="8.0"/><g transform="translate(149.2 619.2) scale(0.727)"><path class="ico-fg" d="M3.4 8.4L6.6 11.5L12.7 4.9"/></g></g><text class="sref" x="171" y="621">FarmBot Genesis XL…</text><text class="sid" x="171" y="637">s1</text><text class="sgr" x="309" y="637" text-anchor="end">LIVE</text></g><g id="mc-s2" class="schip walled"><title>BLS OES 45-2092 Farmworkers and Laborers, Crop (current) [WALLED]</title><rect class="scard" x="335" y="602" width="186" height="46" rx="11"/><g class="ico-g"><circle class="ico-bg" cx="355.0" cy="625.0" r="8.0"/><g transform="translate(349.2 619.2) scale(0.727)"><rect class="ico-fg" x="4" y="7.2" width="8" height="6" rx="1.5"/><path class="ico-fg" d="M5.8 7.2V5.5a2.2 2.2 0 014.4 0v1.7"/></g></g><text class="sref" x="371" y="621">BLS OES 45-2092 Far…</text><text class="sid" x="371" y="637">s2</text><text class="sgr" x="509" y="637" text-anchor="end">WALLED</text></g><g id="mc-s3" class="schip live"><title>O*NET OnLine 45-2092.00 summary (republishes BLS wage data) [LIVE]</title><rect class="scard" x="535" y="602" width="186" height="46" rx="11"/><g class="ico-g"><circle class="ico-bg" cx="555.0" cy="625.0" r="8.0"/><g transform="translate(549.2 619.2) scale(0.727)"><path class="ico-fg" d="M3.4 8.4L6.6 11.5L12.7 4.9"/></g></g><text class="sref" x="571" y="621">O*NET OnLine 45-209…</text><text class="sid" x="571" y="637">s3</text><text class="sgr" x="709" y="637" text-anchor="end">LIVE</text></g><g id="mc-s4" class="schip live"><title>Paperpot Co, Jang JP5 seeder product page [LIVE]</title><rect class="scard" x="135" y="658" width="186" height="46" rx="11"/><g class="ico-g"><circle class="ico-bg" cx="155.0" cy="681.0" r="8.0"/><g transform="translate(149.2 675.2) scale(0.727)"><path class="ico-fg" d="M3.4 8.4L6.6 11.5L12.7 4.9"/></g></g><text class="sref" x="171" y="677">Paperpot Co</text><text class="sid" x="171" y="693">s4</text><text class="sgr" x="309" y="693" text-anchor="end">LIVE</text></g><g id="mc-s5" class="schip live"><title>FarmDroid FD20 product page [LIVE]</title><rect class="scard" x="335" y="658" width="186" height="46" rx="11"/><g class="ico-g"><circle class="ico-bg" cx="355.0" cy="681.0" r="8.0"/><g transform="translate(349.2 675.2) scale(0.727)"><path class="ico-fg" d="M3.4 8.4L6.6 11.5L12.7 4.9"/></g></g><text class="sref" x="371" y="677">FarmDroid FD20 prod…</text><text class="sid" x="371" y="693">s5</text><text class="sgr" x="509" y="693" text-anchor="end">LIVE</text></g><g id="mc-s6" class="schip live"><title>Robotomated FD20 review page [LIVE]</title><rect class="scard" x="535" y="658" width="186" height="46" rx="11"/><g class="ico-g"><circle class="ico-bg" cx="555.0" cy="681.0" r="8.0"/><g transform="translate(549.2 675.2) scale(0.727)"><path class="ico-fg" d="M3.4 8.4L6.6 11.5L12.7 4.9"/></g></g><text class="sref" x="571" y="677">Robotomated FD20 re…</text><text class="sid" x="571" y="693">s6</text><text class="sgr" x="709" y="693" text-anchor="end">LIVE</text></g></g></svg></div>
 <div id='rlog'></div>
 </div></div>
 <script>const TIMELINE = [{"k": "INTAKE", "cap": "One falsifiable sentence: \"An autonomous seeding robot plants a quarter-acre plot at lower cost per bed than hired labor within one season\". A reader can disagree; the run may now begin.", "show": ["mn-c1"], "cls": [], "focus": ["mn-c1"]}, {"k": "REGISTER", "cap": "s1: FarmBot Genesis XL v1.8 product page. Guess at what it might bear on: garden robot price growing area dimensions. Nothing trusted yet.", "show": ["mc-s1"], "cls": [], "focus": ["mc-s1"]}, {"k": "REGISTER", "cap": "s2: BLS OES 45-2092 Farmworkers and Laborers, Crop (current). Guess at what it might bear on: farm labor hourly wage official. Nothing trusted yet.", "show": ["mc-s2"], "cls": [], "focus": ["mc-s2"]}, {"k": "REGISTER", "cap": "s3: O*NET OnLine 45-2092.00 summary (republishes BLS wage data). Guess at what it might bear on: farm labor hourly wage median. Nothing trusted yet.", "show": ["mc-s3"], "cls": [], "focus": ["mc-s3"]}, {"k": "REGISTER", "cap": "s4: Paperpot Co, Jang JP5 seeder product page. Guess at what it might bear on: push seeder rows passes bed seeding speed. Nothing trusted yet.", "show": ["mc-s4"], "cls": [], "focus": ["mc-s4"]}, {"k": "REGISTER", "cap": "s5: FarmDroid FD20 product page. Guess at what it might bear on: field seeding robot hectares capacity design target. Nothing trusted yet.", "show": ["mc-s5"], "cls": [], "focus": ["mc-s5"]}, {"k": "REGISTER", "cap": "s6: Robotomated FD20 review page. Guess at what it might bear on: field seeding robot price coverage. Nothing trusted yet.", "show": ["mc-s6"], "cls": [], "focus": ["mc-s6"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c2: \"A garden-bed-scale autonomous seeding robot can be bought today for about $8,000\"", "show": ["me-c1-c2", "mn-c2"], "cls": [], "focus": ["mn-c2"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c3: \"The largest garden-scale autonomous seeder covers at most 3 by 6 meters, 18 square meters\"", "show": ["me-c1-c3", "mn-c3"], "cls": [], "focus": ["mn-c3"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c4: \"Hired crop labor costs about $17 per hour at the US median\"", "show": ["me-c1-c4", "mn-c4"], "cls": [], "focus": ["mn-c4"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c5: \"A walk-behind push seeder lets one worker seed a full 30-inch bed in one or two walking passes\"", "show": ["me-c1-c5", "mn-c5"], "cls": [], "focus": ["mn-c5"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c6: \"Amortized over one season, the robot's cost per bed planted is lower than the hired-labor cost per bed\"", "show": ["me-c1-c6", "mn-c6"], "cls": [], "focus": ["mn-c6"]}, {"k": "ATTACK", "cap": "Strongest case c1 is false? a1: \"A quarter acre is far too small to amortize any autonomous seeder's capital cost within one season\". Attacks get grounded with the same rigor.", "show": ["me-c1-a1", "mn-a1"], "cls": [], "focus": ["mn-a1"]}, {"k": "DECOMPOSE", "cap": "What must be true for a1 to hold? a2: \"Garden-scale automation costs thousands of dollars while covering only a few beds\"", "show": ["me-a1-a2", "mn-a2"], "cls": [], "focus": ["mn-a2"]}, {"k": "DECOMPOSE", "cap": "What must be true for a1 to hold? a3: \"Field-scale seeding robots cost tens of thousands of dollars and are designed for fields of 20 to 30 hectares\"", "show": ["me-a1-a3", "mn-a3"], "cls": [], "focus": ["mn-a3"]}, {"k": "LINCHPIN", "cap": "c6 is the leaf the whole claim leans on hardest. It gets the strictest sourcing in the run.", "show": [], "cls": [["mn-c6", "n-linch"]], "focus": ["mn-c6"]}, {"k": "ATTACH", "cap": "c2 <- s1 @ product pricing section near top of page  ::  \"$7,995.00\"", "show": ["mg-c2-s1"], "cls": [], "focus": ["mn-c2", "mc-s1"]}, {"k": "GRADE", "cap": "FETCH and read s1 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s1", "live"], ["mn-c2", "n-live"]], "focus": ["mc-s1"]}, {"k": "WORK-ACROSS", "cap": "s1 is tested against everything it could touch. ACH rule: the vendor's own price and coverage testify FOR the attack; snippet had claimed $4,395 (v1.7); fetched artifact says $7,995 (v1.8), snippet-vs-artifact lesson confirmed", "show": [], "cls": [], "focus": ["mc-s1"]}, {"k": "ATTACH", "cap": "c3 <- s1 @ Nominal machine dimensions section  ::  \"Width: Up to 1.5m (Genesis) or 3m (Genesis XL); Length: Up to 3m (Genesis) or 6m (Genesis XL)\"", "show": ["mg-c3-s1"], "cls": [["mn-c3", "n-live"]], "focus": ["mn-c3", "mc-s1"]}, {"k": "ATTACH", "cap": "c4 <- s3 @ Wages & Employment Trends section, 2025 BLS wage data  ::  \"$17.15 hourly, $35,660 annual\"", "show": ["mg-c4-s3"], "cls": [], "focus": ["mn-c4", "mc-s3"]}, {"k": "GRADE", "cap": "FETCH and read s3 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s3", "live"], ["mn-c4", "n-live"]], "focus": ["mc-s3"]}, {"k": "WORK-ACROSS", "cap": "s3 is tested against everything it could touch. the LOW median wage is what makes one-season amortization impossible; wage evidence cuts against the root it was fetched to support", "show": [], "cls": [], "focus": ["mc-s3"]}, {"k": "ATTACH", "cap": "c5 <- s4 @ Description section under main product heading  ::  \"With the JP5 you can quickly plant up to 10 rows with just two passes on a 30″ bed.\"", "show": ["mg-c5-s4"], "cls": [], "focus": ["mn-c5", "mc-s4"]}, {"k": "GRADE", "cap": "FETCH and read s4 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s4", "live"], ["mn-c5", "n-live"]], "focus": ["mc-s4"]}, {"k": "WORK-ACROSS", "cap": "s4 is tested against everything it could touch. fast manual seeding lowers the labor baseline the robot must beat", "show": [], "cls": [], "focus": ["mc-s4"]}, {"k": "ATTACH", "cap": "a2 <- s1 @ product pricing section + Nominal machine dimensions section  ::  \"$7,995.00 ... Width: Up to 3m (Genesis XL); Length: Up to 6m (Genesis XL)\"", "show": ["mg-a2-s1"], "cls": [["mn-a2", "n-live"]], "focus": ["mn-a2", "mc-s1"]}, {"k": "ATTACH", "cap": "a3 <- s5 @ Scaleable with more robots feature section  ::  \"We suggest the FD20 for fields between 20 and 30 hectares, depending on the crops grown\"", "show": ["mg-a3-s5"], "cls": [], "focus": ["mn-a3", "mc-s5"]}, {"k": "GRADE", "cap": "FETCH and read s5 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s5", "live"], ["mn-a3", "n-live"]], "focus": ["mc-s5"]}, {"k": "ATTACH", "cap": "a3 <- s6 @ [PRICE] ALERT section and main product header  ::  \"$60,000\"", "show": ["mg-a3-s6"], "cls": [], "focus": ["mn-a3", "mc-s6"]}, {"k": "GRADE", "cap": "FETCH and read s6 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s6", "live"], ["mn-a3", "n-live"]], "focus": ["mc-s6"]}, {"k": "GRADE", "cap": "GRADE s2: WALLED. HTTP 403 via WebFetch and via curl with browser UA; refusal, not a dead citation; 403 page archived in cache", "show": [], "cls": [["mc-s2", "walled"]], "focus": ["mc-s2"]}, {"k": "HOLE", "cap": "c6 cannot be grounded, and that is declared, not papered over: No source supports the comparison, and the grounded numbers imply its opposite by roughly two orders of magnitude. The only garden-bed-scale robot on the market costs $7,995 (s1, pricing section) and covers 18 square meters, about 4 standard 30-inch beds (s1, dimensions section), so one-season amortization is roughly $2,000 per bed before installation and upkeep. Hired labor at the $17.15/hr US median (s3) costs under $20 per bed even at a deliberately generous full hour per bed, and a push seeder finishes a bed in one or two walking passes (s4), so the real figure is lower. Field-scale robots amortize worse here: $60,000 (s6) against a 20-to-30-hectare design target (s5) is 80 to 120 times the plot in question.", "show": [], "cls": [["mn-c6", "n-hole"]], "focus": ["mn-c6"]}, {"k": "BROKEN", "cap": "try_close: BROKEN(c6, ungroundable). The run ends here, before any prose. A dead claim costs research, never a manuscript.", "show": [], "cls": [["mn-c6", "n-dead"], ["me-c1-c6", "e-dead"], ["mn-c1", "n-dead"]], "focus": ["mn-c6"]}, {"k": "VERDICT", "cap": "REFUTED(c6: ungroundable) · Graph broke in phase 1 before any prose.", "show": [], "cls": [], "focus": []}];

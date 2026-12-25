@@ -801,6 +801,74 @@ class TestCacheFetchVerifyAndMobileBeats(unittest.TestCase):
         self.assertTrue(any(s["k"] == "COMPOSE" for s in mob))
         self.assertTrue(mob[-1]["cap"].startswith("SUPPORTED"))
 
+    def test_words_handles_decimals_commas_and_units(self):
+        # Numbers with decimals, thousands separators, currency, or units count as one word
+        self.assertEqual(cg.words("8,760 hours at 18.17 cents"), 5)
+        self.assertEqual(cg.words("3.2W costs $5.09 versus $79.58 or 6.4 percent."), 8)
+
+    def test_plan_passages_budgets_computed_linchpin(self):
+        st = {
+            "nodes": [
+                {"id": "c1", "text": "Pi 5 idle power costs less than a tenth of a 50W server"},
+                {"id": "c2", "text": "Pi 5 8GB draws 3.2W idle"},
+                {"id": "c3", "text": "US residential electricity averages 18.17 cents per kWh"},
+                {
+                    "id": "c4",
+                    "text": "Over 8,760 hours per year at 18.17 cents per kWh, 3.2W idle costs $5.09 annually versus $79.58 for a 50W server, or 6.4 percent",
+                    "kind": "computed",
+                    "derivation": {
+                        "inputs": ["c2", "c3"],
+                        "formula": "3.2 * 8760 / 1000 * 0.1817 = $5.09 vs 50 * 8760 / 1000 * 0.1817 = $79.58 (6.4% < 10%)",
+                        "expr": "(3.2 * 8760 / 1000 * 0.1817) < 0.1 * (50 * 8760 / 1000 * 0.1817)",
+                    },
+                },
+            ],
+            "edges": [
+                {"kind": "need", "src": "c1", "dst": "c2"},
+                {"kind": "need", "src": "c1", "dst": "c3"},
+                {"kind": "need", "src": "c1", "dst": "c4"},
+                {"kind": "ground", "claim": "c2", "source": "s1", "locator": "table", "quote": "3.2W"},
+                {"kind": "ground", "claim": "c3", "source": "s2", "locator": "table", "quote": "18.17 cents"},
+            ],
+            "sources": [
+                {"id": "s1", "ref": "Benchmark", "bears_on": "c2"},
+                {"id": "s2", "ref": "Rate table", "bears_on": "c3"},
+            ],
+            "grades": [
+                {"source": "s1", "grade": "LIVE"},
+                {"source": "s2", "grade": "LIVE"},
+            ],
+            "holes": [],
+            "linchpin": ["c4"],
+            "leaves": ["c2", "c3", "c4"],
+            "specs": [],
+            "bindings": [],
+            "prose": [],
+            "trail": [],
+            "done": [],
+        }
+        specs = cg.plan_passages(st)
+        lp_spec = next(s for s in specs if s["claims"] == ["c4"])
+        self.assertGreaterEqual(lp_spec["target"], cg.words(st["nodes"][3]["text"]))
+        recs = {r["check"]: r for r in cg.mechanical(st, st["nodes"][3]["text"] + ".", lp_spec["target"])}
+        self.assertTrue(recs["words.in_range"]["ok"], recs["words.in_range"])
+
+    def test_tavern_theme_rendering_across_outputs(self):
+        st = _minimal_closed_state()
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "tavern.html"
+            cg.render(st, out, theme="tavern")
+            page = out.read_text(encoding="utf-8")
+            self.assertIn("class='theme-tavern'", page)
+            self.assertIn("TREASURE TAVERN", page)
+            self.assertIn("#0b0d17", page)
+
+        svg = cg.map_svg_standalone(st, compact=True, theme="tavern")
+        self.assertIn('fill="#0b0d17"', svg)
+        rep = cg.to_replay(st, compact=True, theme="tavern")
+        self.assertIn("TREASURE TAVERN", rep)
+        self.assertIn("class='theme-tavern'", rep)
+
 
 if __name__ == "__main__":
     unittest.main()

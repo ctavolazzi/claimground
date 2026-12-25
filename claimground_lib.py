@@ -112,7 +112,7 @@ def tokens(text):
 
 
 def words(text):
-    return len(re.findall(r"[A-Za-z0-9']+", text))
+    return len(re.findall(r"\d+(?:[.,]\d+)*[A-Za-z]*|[A-Za-z0-9']+", text))
 
 
 def _constraints(state):
@@ -478,10 +478,12 @@ def plan_passages(state):
         if not claims:
             return
         taken.update(claims)
-        n_src = sum(len(ground_edges(state, c)) for c in claims)
+        n_src = sum(len(ground_edges(state, c)) + len(computed_inputs(state, c))
+                    for c in claims)
+        claim_words = sum(words(node(state, c)["text"]) for c in claims)
         specs.append({"id": "p%d" % (len(specs) + 1), "claims": claims,
                       "register": "argument", "label": label,
-                      "target": 12 * len(claims) + 5 * n_src})
+                      "target": max(12 * len(claims) + 5 * n_src, claim_words)})
 
     add_spec([n["id"] for n in state["nodes"]
               if n["id"] not in in_attack and n["id"] != lp], "main line")
@@ -1194,272 +1196,355 @@ def verify_cache(state, cache_dir):
 
 _LIGHT_VARS = """
 :root {
-  --ink:#1f1b16; --ink2:#463e35; --paper:#f6f3ec; --card:#fffdf9;
-  --surface:#efeae0; --line:#dfd7c7; --muted:#786c5e;
-  --accent:#c85a1e; --accent-soft:rgba(200,90,30,.10);
-  --ok:#0f766e; --ok-soft:rgba(15,118,110,.10);
-  --bad:#b91c1c; --bad-soft:rgba(185,28,28,.09);
-  --mid:#b45309; --mid-soft:rgba(180,83,9,.10);
-  --drv:#4338ca; --drv-soft:rgba(67,56,202,.10);
-  --shadow:0 1px 2px rgba(31,27,22,.05), 0 6px 18px rgba(31,27,22,.04);
+  --ink:#0f172a; --ink2:#475569; --paper:#f8fafc; --card:#ffffff;
+  --surface:#f1f5f9; --line:#e2e8f0; --muted:#64748b;
+  --accent:#2563eb; --accent-soft:#eff6ff; --accent-line:#bfdbfe;
+  --ok:#059669; --ok-soft:#ecfdf5; --ok-line:#a7f3d0;
+  --bad:#dc2626; --bad-soft:#fef2f2; --bad-line:#fecaca;
+  --mid:#d97706; --mid-soft:#fffbeb; --mid-line:#fde68a;
+  --drv:#7c3aed; --drv-soft:#f5f3ff; --drv-line:#ddd6fe;
+  --shadow:0 1px 3px rgba(15,23,42,.06), 0 4px 14px rgba(15,23,42,.04);
   --sans:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
   --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 """
 
 _SVG_CSS = """
-svg .card-bg { fill:var(--card); stroke:var(--line); stroke-width:1.1; }
+svg .card-bg { fill:var(--card); stroke:var(--line); stroke-width:1.4; }
 svg .card-bar { fill:var(--line); }
 svg .card-div { stroke:var(--line); stroke-width:1; opacity:.75; }
+svg .ico-bg { fill:var(--muted); transition:fill .25s ease; }
+svg .ico-fg { fill:none; stroke:#fff; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+svg .ico-fill { fill:#fff; }
 svg .card-rcpt { transition:opacity .35s ease; }
-svg .card-rcpt-tx { font-family:var(--mono); font-size:10px; font-weight:650;
+svg .card-rcpt-tx { font-family:var(--sans); font-size:10.5px; font-weight:650;
   fill:var(--muted); }
 svg .card-rcpt-tx.rf-ok { fill:var(--ok); }
 svg .card-rcpt-tx.rf-bad { fill:var(--bad); font-weight:750; }
 svg .card-rcpt-tx.rf-drv { fill:var(--drv); }
 svg .card-rcpt-tx.rf-mid { fill:var(--mid); }
-svg .n-live .card-bg { stroke:color-mix(in srgb, var(--ok) 45%, var(--line)); }
+svg .n-live .card-bg { stroke:var(--ok-line); stroke-width:1.6; }
 svg .n-live .card-bar { fill:var(--ok); }
-svg .n-root .card-bg { stroke:var(--accent); stroke-width:1.6;
-  fill:color-mix(in srgb, var(--accent) 5%, var(--card)); }
+svg .n-live .ico-bg { fill:var(--ok); }
+svg .n-root .card-bg { stroke:var(--accent); stroke-width:1.8; fill:var(--accent-soft); }
 svg .n-root .card-bar { fill:var(--accent); }
-svg .n-attack .card-bg { stroke:color-mix(in srgb, var(--mid) 55%, var(--line));
-  fill:color-mix(in srgb, var(--mid) 4%, var(--card)); }
+svg .n-root .ico-bg { fill:var(--accent); }
+svg .n-root.n-eval .card-bg { stroke:var(--ok); fill:var(--ok-soft); }
+svg .n-root.n-eval .card-bar { fill:var(--ok); }
+svg .n-root.n-eval .ico-bg { fill:var(--ok); }
+svg .n-attack .card-bg { stroke:var(--mid-line); fill:var(--mid-soft); stroke-width:1.6; }
 svg .n-attack .card-bar { fill:var(--mid); }
-svg .n-computed .card-bg { stroke:color-mix(in srgb, var(--drv) 50%, var(--line));
-  fill:color-mix(in srgb, var(--drv) 4%, var(--card)); }
+svg .n-attack .ico-bg { fill:var(--mid); }
+svg .n-computed .card-bg { stroke:var(--drv); fill:var(--drv-soft); stroke-width:1.8; }
 svg .n-computed .card-bar { fill:var(--drv); }
+svg .n-computed .ico-bg { fill:var(--drv); }
 svg .n-linch .card-bg { stroke-width:2; }
-svg .n-hole .card-bg { stroke:var(--bad); stroke-dasharray:5 3;
-  fill:color-mix(in srgb, var(--bad) 5%, var(--card)); }
+svg .n-hole .card-bg { stroke:var(--bad); stroke-dasharray:5 3; fill:var(--bad-soft); stroke-width:1.8; }
 svg .n-hole .card-bar { fill:var(--bad); }
-svg .n-dead .card-bg { stroke:var(--bad); stroke-width:2.4;
-  fill:color-mix(in srgb, var(--bad) 8%, var(--card)); }
+svg .n-hole .ico-bg { fill:var(--bad); }
+svg .n-dead .card-bg { stroke:var(--bad); stroke-width:2.3; fill:var(--bad-soft); }
 svg .n-dead .card-bar { fill:var(--bad); }
-svg .ctext { fill:var(--ink); font-family:var(--sans); font-size:11.8px;
-  font-weight:450; }
-svg .n-root .ctext { font-weight:600; }
-svg .nid { fill:var(--muted); font-family:var(--mono); font-weight:700;
-  font-size:11px; }
+svg .n-dead .ico-bg { fill:var(--bad); }
+svg .ctext { fill:var(--ink); font-family:var(--sans); font-size:12.4px; font-weight:600; }
+svg .n-root .ctext { font-weight:750; }
+svg .nid { fill:var(--muted); font-family:var(--mono); font-weight:700; font-size:10.5px; }
 svg .pill-bg { fill:var(--surface); }
-svg .pill-tx { font-family:var(--mono); font-size:8.5px; font-weight:700;
-  letter-spacing:.04em; fill:var(--muted); }
-svg .pill-linch .pill-bg { fill:var(--ok-soft); }
-svg .pill-linch .pill-tx { fill:var(--ok); }
-svg .pill-attack .pill-bg { fill:var(--mid-soft); }
+svg .pill-tx { font-family:var(--sans); font-size:9.5px; font-weight:750;
+  letter-spacing:.03em; fill:var(--muted); }
+svg .pill-linch .pill-bg { fill:var(--ok); }
+svg .pill-linch .pill-tx { fill:#fff; }
+svg .pill-attack .pill-bg { fill:var(--mid-soft); stroke:var(--mid-line); stroke-width:1; }
 svg .pill-attack .pill-tx { fill:var(--mid); }
-svg .pill-computed .pill-bg { fill:var(--drv-soft); }
+svg .pill-computed .pill-bg { fill:var(--drv-soft); stroke:var(--drv-line); stroke-width:1; }
 svg .pill-computed .pill-tx { fill:var(--drv); }
-svg .pill-dead .pill-bg, svg .pill-hole .pill-bg { fill:var(--bad-soft); }
-svg .pill-dead .pill-tx, svg .pill-hole .pill-tx { fill:var(--bad); }
-svg.svg-compact .nid { font-size:12.5px; }
-svg.svg-compact .ctext { font-size:13.2px; font-weight:480; }
-svg.svg-compact .n-root .ctext { font-size:14.5px; font-weight:650; }
-svg.svg-compact .pill-tx { font-size:9.5px; }
-svg.svg-compact .card-rcpt-tx { font-size:11px; }
+svg .pill-dead .pill-bg, svg .pill-hole .pill-bg { fill:var(--bad); }
+svg .pill-dead .pill-tx, svg .pill-hole .pill-tx { fill:#fff; }
+svg .pill-ok .pill-bg { fill:var(--ok); }
+svg .pill-ok .pill-tx { fill:#fff; }
+svg.svg-compact .nid { font-size:11.5px; }
+svg.svg-compact .ctext { font-size:14px; font-weight:650; }
+svg.svg-compact .n-root .ctext { font-size:15.5px; font-weight:750; }
+svg.svg-compact .pill-tx { font-size:10.5px; }
+svg.svg-compact .card-rcpt-tx { font-size:11.5px; }
 svg.svg-compact .shelf-lbl { font-size:10.5px; }
-svg.svg-compact .schip .sid { font-size:12px; }
-svg.svg-compact .schip .sgr { font-size:9.5px; }
-svg.svg-compact .schip .sref { font-size:11.6px; }
-svg .e-need { fill:none; stroke:color-mix(in srgb, var(--muted) 45%, var(--line));
-  stroke-width:1.6; stroke-linecap:round; }
-svg .e-attack { fill:none; stroke:var(--mid); stroke-width:1.7;
-  stroke-dasharray:6 4; stroke-linecap:round; }
-svg .e-derive { fill:none; stroke:var(--drv); stroke-width:1.7;
-  stroke-dasharray:4 3; opacity:.88; stroke-linecap:round; }
-svg .e-ground { fill:none; stroke-width:1.2; stroke-dasharray:2 4;
+svg.svg-compact .schip .sid { font-size:11px; }
+svg.svg-compact .schip .sgr { font-size:10px; }
+svg.svg-compact .schip .sref { font-size:12.2px; font-weight:650; }
+svg .e-need { fill:none; stroke:#94a3b8; stroke-width:2; stroke-linecap:round;
+  marker-end:url(#cg-arr-need); }
+svg .e-attack { fill:none; stroke:var(--mid); stroke-width:2;
+  stroke-dasharray:6 4; stroke-linecap:round; marker-end:url(#cg-arr-attack); }
+svg .e-derive { fill:none; stroke:var(--drv); stroke-width:2.2;
+  stroke-dasharray:5 3; opacity:.92; stroke-linecap:round; marker-end:url(#cg-arr-derive); }
+svg .e-ground { fill:none; stroke-width:1.3; stroke-dasharray:2 4;
   opacity:.18; stroke-linecap:round; }
-svg.has-hover .e-ground:not(.dim) { opacity:.85; stroke-width:1.7; }
+svg.has-hover .e-ground:not(.dim) { opacity:.85; stroke-width:1.8; }
 svg .g-live { stroke:var(--ok); }
-svg .g-so { stroke:var(--bad); opacity:.88; stroke-width:1.8; }
+svg .g-so { stroke:var(--bad); opacity:.88; stroke-width:2; }
 svg .g-mid { stroke:var(--muted); }
-svg .e-dead { stroke:var(--bad); stroke-width:2.6; opacity:1; }
+svg .e-dead { stroke:var(--bad); stroke-width:2.8; opacity:1;
+  marker-end:url(#cg-arr-dead); }
+svg .tier-tag-bg { fill:var(--surface); }
+svg .tier-tag-tx { font-family:var(--mono); font-size:9.5px; font-weight:750;
+  letter-spacing:.07em; fill:var(--muted); }
+svg .tier-tag-drv .tier-tag-bg { fill:var(--drv-soft); }
+svg .tier-tag-drv .tier-tag-tx { fill:var(--drv); }
+svg .tier-tag-mid .tier-tag-bg { fill:var(--mid-soft); }
+svg .tier-tag-mid .tier-tag-tx { fill:var(--mid); }
 svg:has(.n-dead) .node:not(.n-dead):not(.now) .ctext,
 svg:has(.n-dead) .node:not(.n-dead):not(.now) .nid,
 svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-rcpt,
-svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bar { opacity:.52; }
-svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bg { stroke-opacity:.42; }
-svg:has(.e-dead) .e-need:not(.e-dead) { opacity:.35; }
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bar,
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .ico-g { opacity:.42; }
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bg { stroke-opacity:.4; }
+svg:has(.e-dead) .e-need:not(.e-dead) { opacity:.3; }
 svg.has-hover .node:not(.dim) .ctext,
 svg.has-hover .node:not(.dim) .nid,
 svg.has-hover .node:not(.dim) .card-rcpt,
 svg.has-hover .node:not(.dim) .card-bar,
+svg.has-hover .node:not(.dim) .ico-g,
 svg.has-hover .e-need:not(.dim) { opacity:1; }
 svg.has-hover .node:not(.dim) .card-bg { stroke-opacity:1; }
 .replaying .node:not(.n-live):not(.n-hole):not(.n-dead):not(.n-eval) .card-rcpt { opacity:0; }
-svg .shelf-line { stroke:var(--line); stroke-width:1; stroke-dasharray:3 3; }
+svg .shelf-line { stroke:var(--line); stroke-width:1.2; stroke-dasharray:4 4; }
 svg .shelf-lbl { fill:var(--muted); font-family:var(--mono); font-size:9.5px;
   font-weight:700; letter-spacing:.12em; }
-svg .schip .scard { fill:var(--paper); stroke:var(--line); stroke-width:1.1; }
-svg .schip.live .scard { stroke:color-mix(in srgb, var(--ok) 50%, var(--line)); }
-svg .schip.walled .scard { stroke:color-mix(in srgb, var(--mid) 55%, var(--line)); }
-svg .schip.so .scard { stroke:var(--bad); stroke-width:1.5; }
-svg .schip .sdot { fill:var(--muted); }
-svg .schip.live .sdot { fill:var(--ok); }
-svg .schip.walled .sdot { fill:var(--mid); }
-svg .schip.so .sdot { fill:var(--bad); }
-svg .schip .sid { fill:var(--ink); font-family:var(--mono); font-size:11px;
-  font-weight:700; }
+svg .schip .scard { fill:var(--card); stroke:var(--line); stroke-width:1.2; }
+svg .schip.live .scard { fill:var(--ok-soft); stroke:var(--ok-line); }
+svg .schip.walled .scard { fill:var(--mid-soft); stroke:var(--mid-line); }
+svg .schip.so .scard { fill:var(--bad-soft); stroke:var(--bad); stroke-width:1.6; }
+svg .schip .ico-bg { fill:var(--muted); }
+svg .schip.live .ico-bg { fill:var(--ok); }
+svg .schip.walled .ico-bg { fill:var(--mid); }
+svg .schip.so .ico-bg { fill:var(--bad); }
+svg .schip .sid { fill:var(--muted); font-family:var(--mono); font-size:10px; font-weight:700; }
 svg .schip .sgr { fill:var(--muted); font-family:var(--mono); font-size:8.5px;
   font-weight:700; letter-spacing:.04em; }
 svg .schip.live .sgr { fill:var(--ok); }
 svg .schip.walled .sgr { fill:var(--mid); }
 svg .schip.so .sgr { fill:var(--bad); }
-svg .schip .sref { fill:var(--ink2); font-family:var(--sans); font-size:10.5px; }
+svg .schip .sref { fill:var(--ink); font-family:var(--sans); font-size:11px; font-weight:600; }
 """
 
 _CSS = _LIGHT_VARS + """
 @media (prefers-color-scheme: dark) {
   :root {
-    --ink:#ede7dc; --ink2:#c7bfb1; --paper:#141210; --card:#1d1a16;
-    --surface:#25211c; --line:#342e26; --muted:#9a8e7d;
-    --accent:#ea7b3c; --accent-soft:rgba(234,123,60,.16);
-    --ok:#2dd4bf; --ok-soft:rgba(45,212,191,.14);
-    --bad:#f87171; --bad-soft:rgba(248,113,113,.15);
-    --mid:#fbbf24; --mid-soft:rgba(251,191,36,.14);
-    --drv:#818cf8; --drv-soft:rgba(129,140,248,.16);
-    --shadow:0 1px 3px rgba(0,0,0,.35), 0 8px 24px rgba(0,0,0,.25);
+    --ink:#f1f5f9; --ink2:#cbd5e1; --paper:#0b1120; --card:#111827;
+    --surface:#1e293b; --line:#334155; --muted:#94a3b8;
+    --accent:#3b82f6; --accent-soft:rgba(59,130,246,.16); --accent-line:rgba(59,130,246,.4);
+    --ok:#10b981; --ok-soft:rgba(16,185,129,.15); --ok-line:rgba(16,185,129,.4);
+    --bad:#ef4444; --bad-soft:rgba(239,68,68,.16); --bad-line:rgba(239,68,68,.45);
+    --mid:#f59e0b; --mid-soft:rgba(245,158,11,.15); --mid-line:rgba(245,158,11,.4);
+    --drv:#8b5cf6; --drv-soft:rgba(139,92,246,.16); --drv-line:rgba(139,92,246,.45);
+    --shadow:0 2px 6px rgba(0,0,0,.35), 0 8px 24px rgba(0,0,0,.28);
   }
 }
 * { box-sizing:border-box; }
 html { scroll-behavior:smooth; }
 body { margin:0; background:var(--paper); color:var(--ink);
-  font:15.5px/1.68 var(--sans); -webkit-font-smoothing:antialiased; }
+  font:15.5px/1.62 var(--sans); -webkit-font-smoothing:antialiased; }
 header.top { position:sticky; top:0; display:flex; align-items:center;
-  flex-wrap:wrap; gap:8px 14px; padding:11px 24px;
-  background:color-mix(in srgb, var(--paper) 92%, transparent);
+  flex-wrap:wrap; gap:8px 14px; padding:10px 22px;
+  background:color-mix(in srgb, var(--card) 94%, transparent);
   backdrop-filter:blur(10px); border-bottom:1px solid var(--line); z-index:10; }
-.brand { font-family:var(--mono); font-weight:800; letter-spacing:.14em;
-  font-size:12.5px; color:var(--ink); flex-shrink:0; }
+.brand { font-family:var(--mono); font-weight:800; letter-spacing:.12em;
+  font-size:12px; color:var(--ink); flex-shrink:0; }
 nav.toc { display:flex; gap:14px; flex-wrap:wrap; font:600 11px var(--mono); }
 nav.toc a { color:var(--muted); text-decoration:none;
   text-transform:uppercase; letter-spacing:.07em; padding:2px 0; }
 nav.toc a:hover { color:var(--accent); }
-.chip { font-family:var(--mono); font-size:11.5px; font-weight:700;
-  padding:3px 11px; border-radius:999px; color:#fff; letter-spacing:.02em; }
+.chip { display:inline-flex; align-items:center; gap:5px;
+  font:700 11.5px var(--sans); padding:4px 11px; border-radius:999px;
+  color:#fff; letter-spacing:.02em; line-height:1.1; }
+.chip svg { flex-shrink:0; }
 .chip.SUPPORTED { background:var(--ok); }
 .chip.REFUTED { background:var(--bad); }
 .chip.UNDECIDED { background:var(--mid); }
-#copybtn { margin-left:auto; font:600 12.5px var(--sans); padding:6px 14px;
-  border:1.5px solid var(--line); background:var(--card); color:var(--ink);
-  border-radius:8px; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,.04);
-  transition:border-color .15s, color .15s; flex-shrink:0; }
+#copybtn { margin-left:auto; font:600 12.5px var(--sans); padding:5px 13px;
+  border:1px solid var(--line); background:var(--card); color:var(--ink2);
+  border-radius:8px; cursor:pointer; transition:border-color .15s, color .15s; flex-shrink:0; }
 #copybtn:hover { border-color:var(--accent); color:var(--accent); }
-main { max-width:78ch; margin:0 auto; padding:34px 22px 88px; }
-h1 { font-size:29px; line-height:1.22; letter-spacing:-.02em;
-  margin:8px 0 8px; font-weight:750; }
-h2 { font-size:12px; font-family:var(--mono); font-weight:700;
-  letter-spacing:.12em; text-transform:uppercase; color:var(--muted);
-  border-bottom:1px solid var(--line); padding-bottom:6px; margin:38px 0 16px; }
-#sec-verdict h2 { margin-top:20px; }
-h3 { font-size:12.5px; font-family:var(--mono); color:var(--muted);
-  letter-spacing:.04em; margin:0 0 8px; }
-.meta { color:var(--muted); font-size:12.5px; font-family:var(--mono);
-  margin:4px 0; }
+main { max-width:74ch; margin:0 auto; padding:26px 20px 84px; }
+h1 { font-size:26px; line-height:1.25; letter-spacing:-.02em;
+  margin:0; font-weight:750; color:var(--ink); }
+h2 { font-size:11.5px; font-family:var(--mono); font-weight:700;
+  letter-spacing:.1em; text-transform:uppercase; color:var(--muted);
+  margin:36px 0 14px; display:flex; align-items:center; gap:8px; }
+h3 { font-size:12px; font-family:var(--mono); color:var(--muted);
+  letter-spacing:.05em; margin:0 0 8px; }
+.meta { color:var(--muted); font-size:12.5px; font-family:var(--mono); margin:4px 0; }
+
+/* Unified Hero Verdict Card */
+.verdict-card { background:var(--card); border:1px solid var(--line);
+  border-radius:18px; padding:22px 24px 20px; box-shadow:var(--shadow); }
+.verdict-card.SUPPORTED {
+  background:linear-gradient(180deg, var(--ok-soft) 0%, var(--card) 56%);
+  border-color:var(--ok-line); }
+.verdict-card.REFUTED {
+  background:linear-gradient(180deg, var(--bad-soft) 0%, var(--card) 56%);
+  border-color:var(--bad-line); }
+.verdict-card.UNDECIDED {
+  background:linear-gradient(180deg, var(--mid-soft) 0%, var(--card) 56%);
+  border-color:var(--mid-line); }
+.v-head { display:flex; align-items:center; gap:14px; margin-bottom:14px; }
+.v-emblem { width:44px; height:44px; border-radius:14px; flex-shrink:0;
+  display:inline-flex; align-items:center; justify-content:center; color:#fff; }
+.v-emblem.SUPPORTED { background:var(--ok); box-shadow:0 6px 16px rgba(5,150,105,.22); }
+.v-emblem.REFUTED { background:var(--bad); box-shadow:0 6px 16px rgba(220,38,38,.22); }
+.v-emblem.UNDECIDED { background:var(--mid); box-shadow:0 6px 16px rgba(217,119,6,.22); }
+.verdict-line { font:800 18px/1.2 var(--sans); letter-spacing:.02em; margin:0;
+  overflow-wrap:anywhere; }
+.verdict-card.SUPPORTED .verdict-line { color:var(--ok); }
+.verdict-card.REFUTED .verdict-line { color:var(--bad); }
+.verdict-card.UNDECIDED .verdict-line { color:var(--mid); }
+.v-why { margin:3px 0 0; font-size:13.5px; color:var(--ink2); font-weight:500; }
+.hero-claim { margin:0 0 16px; }
+.hero-bar { display:flex; align-items:center; justify-content:space-between;
+  flex-wrap:wrap; gap:10px; }
+.hero-pills { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
+.hpill { display:inline-flex; align-items:center; gap:5px;
+  font:650 12px var(--sans); padding:4px 10px; border-radius:999px;
+  background:var(--surface); color:var(--ink2); line-height:1.1; }
+.hpill.ok { background:var(--ok-soft); color:var(--ok); }
+.hpill.bad { background:var(--bad-soft); color:var(--bad); }
+.hpill.mid { background:var(--mid-soft); color:var(--mid); }
+.hpill.drv { background:var(--drv-soft); color:var(--drv); }
+.verdict-card .rwatch-link { display:inline-flex; align-items:center; gap:6px;
+  font:650 12.5px var(--sans); text-decoration:none; color:#fff;
+  padding:7px 14px; border-radius:999px; background:var(--accent); flex-shrink:0; }
+.verdict-card .rwatch-link:hover { filter:brightness(.93); }
+.ledger { background:var(--bad-soft); border:1px solid var(--bad-line);
+  border-radius:12px; padding:11px 14px; margin:14px 0 14px; font-size:13.5px; color:var(--ink); }
+.ledger strong { color:var(--bad); }
+
+/* Collapsible Audit Metrics Drawer */
+details.audit-drawer { margin:12px 0 0; }
+details.audit-drawer > summary { list-style:none; cursor:pointer;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:9px 14px; background:var(--card); border:1px solid var(--line);
+  border-radius:12px; font:600 12.5px var(--sans); color:var(--muted); }
+details.audit-drawer > summary::-webkit-details-marker { display:none; }
 .stats { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr));
-  gap:10px; margin:16px 0 0; }
+  gap:8px; margin:10px 0 0; }
 .stat { background:var(--card); border:1px solid var(--line);
-  border-radius:10px; padding:10px 14px; box-shadow:var(--shadow); }
-.stat b { display:block; font:700 14px var(--mono); color:var(--ink); }
+  border-radius:10px; padding:9px 12px; }
+.stat b { display:block; font:700 13.5px var(--mono); color:var(--ink); }
 .stat span { display:block; margin-top:2px; font:600 10px var(--mono);
   color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
-.verdict-card { background:var(--card); border:1px solid var(--line);
-  border-left:5px solid var(--mid); border-radius:10px; padding:16px 20px;
-  box-shadow:var(--shadow); }
-.verdict-card.SUPPORTED { border-left-color:var(--ok);
-  background:linear-gradient(90deg, var(--ok-soft), var(--card) 38%); }
-.verdict-card.REFUTED { border-left-color:var(--bad);
-  background:linear-gradient(90deg, var(--bad-soft), var(--card) 38%); }
-.verdict-card.UNDECIDED { border-left-color:var(--mid);
-  background:linear-gradient(90deg, var(--mid-soft), var(--card) 38%); }
-.verdict-line { font:700 19px/1.3 var(--mono); margin:0 0 6px;
+
+/* Directional Vertical Proof Flow */
+.flow-arrow { display:flex; align-items:center; gap:8px; margin:18px 0 10px 6px;
+  font:700 11px var(--mono); letter-spacing:.07em; text-transform:uppercase;
+  color:var(--muted); }
+.flow-arrow.bad { color:var(--bad); }
+.flow-arrow.mid { color:var(--mid); }
+.flow-stack { display:flex; flex-direction:column; gap:10px; }
+.fcard { background:var(--card); border-radius:14px;
+  box-shadow:0 1px 3px rgba(15,23,42,.05), 0 0 0 1px var(--line);
+  transition:box-shadow .15s; overflow:hidden; }
+.fcard.f-drv { background:color-mix(in srgb, var(--drv-soft) 55%, var(--card));
+  box-shadow:0 1px 4px rgba(124,58,237,.08), 0 0 0 1.5px var(--drv-line); }
+.fcard.f-mid { background:color-mix(in srgb, var(--mid-soft) 60%, var(--card));
+  box-shadow:0 1px 4px rgba(217,119,6,.08), 0 0 0 1.5px var(--mid-line); }
+.fcard.f-bad { background:color-mix(in srgb, var(--bad-soft) 70%, var(--card));
+  box-shadow:0 2px 10px rgba(220,38,38,.1), 0 0 0 2px var(--bad); }
+.fcard > details > summary { list-style:none; cursor:pointer;
+  display:flex; align-items:flex-start; gap:12px; padding:13px 15px; }
+.fcard > details > summary::-webkit-details-marker { display:none; }
+.fcard-static { display:flex; align-items:flex-start; gap:12px; padding:13px 15px; }
+.c-ico { width:28px; height:28px; border-radius:999px; flex-shrink:0;
+  display:inline-flex; align-items:center; justify-content:center;
+  color:#fff; margin-top:1px; }
+.c-ico.ok { background:var(--ok); }
+.c-ico.bad { background:var(--bad); }
+.c-ico.drv { background:var(--drv); }
+.c-ico.mid { background:var(--mid); }
+.c-ico.blue { background:var(--accent); }
+.c-ico.open { background:#94a3b8; }
+.c-main { flex:1; min-width:0; }
+.c-title { font-size:15px; font-weight:650; line-height:1.34; color:var(--ink); }
+.c-sub { margin-top:5px; display:flex; align-items:center; justify-content:space-between;
+  gap:8px; font-size:12.5px; font-weight:550; color:var(--muted); }
+.c-src { display:inline-flex; align-items:center; gap:5px; min-width:0;
   overflow-wrap:anywhere; }
-.verdict-card p { margin:6px 0; color:var(--ink2); }
-.verdict-card .rwatch-link { display:inline-flex; align-items:center; gap:6px;
-  margin-top:8px; font:600 12px var(--mono); text-decoration:none;
-  color:var(--accent); padding:5px 11px; border-radius:6px;
-  background:var(--accent-soft); }
-.verdict-card .rwatch-link:hover { filter:brightness(.94); }
+.c-src.ok { color:var(--ok); }
+.c-src.bad { color:var(--bad); font-weight:650; }
+.c-src.drv { color:var(--drv); font-weight:650; }
+.c-src.mid { color:var(--mid); font-weight:650; }
+.chev { flex-shrink:0; color:var(--muted); transition:transform .18s ease; }
+details[open] > summary .chev { transform:rotate(180deg); }
+.fcard-body { padding:0 15px 14px 55px; border-top:1px dashed var(--line);
+  padding-top:10px; font-size:13px; color:var(--ink2); }
+.fcard-body .badge-row { margin:4px 0 0; }
+.fcard-sub { margin:10px 0 0 18px; padding-left:14px;
+  border-left:2px solid var(--line); display:flex; flex-direction:column; gap:10px; }
+details.muted-group { margin:12px 0 0; }
+details.muted-group > summary { list-style:none; cursor:pointer;
+  background:var(--card); border:1px solid var(--line); border-radius:12px;
+  padding:11px 14px; display:flex; align-items:center; justify-content:space-between;
+  font-size:13px; font-weight:600; color:var(--muted); }
+details.muted-group > summary::-webkit-details-marker { display:none; }
+details.muted-group .flow-stack { margin-top:10px; }
+
+/* Passages (The Work) */
 article.passage { position:relative; background:var(--card);
   border:1px solid var(--line); border-left:4px solid var(--accent);
-  border-radius:10px; padding:14px 18px 14px; margin:14px 0;
-  box-shadow:var(--shadow); }
+  border-radius:14px; padding:16px 18px; margin:12px 0; box-shadow:var(--shadow); }
 article.passage p { margin:8px 0; color:var(--ink); }
-.pcopy { position:absolute; top:12px; right:14px; font:600 11px var(--mono);
-  padding:3px 10px; border:1px solid var(--line); background:var(--paper);
-  color:var(--muted); border-radius:6px; cursor:pointer; }
+.pcopy { position:absolute; top:14px; right:14px; font:600 11px var(--sans);
+  padding:4px 10px; border:1px solid var(--line); background:var(--paper);
+  color:var(--muted); border-radius:7px; cursor:pointer; }
 .pcopy:hover { color:var(--accent); border-color:var(--accent); }
 article.passage.objection { border-left-color:var(--mid); }
 article.passage.linchpin { border-left-color:var(--ok); }
-ul.tree { list-style:none; padding-left:0; }
-ul.tree ul { list-style:none; padding-left:20px;
-  border-left:1.5px solid var(--line); margin:6px 0 6px 8px; }
-ul.tree li { margin:10px 0; }
-.claim-line { border-radius:6px; padding:3px 6px; line-height:1.5; }
-.st-ico { display:inline-block; font-family:var(--mono); font-weight:800;
-  font-size:12px; margin-right:5px; width:14px; text-align:center; }
-.st-live { color:var(--ok); }
-.st-bad { color:var(--bad); }
-.st-drv { color:var(--drv); }
-.st-mid { color:var(--mid); }
-.st-open { color:var(--muted); }
-.badge-row { display:flex; flex-wrap:wrap; gap:5px; margin:5px 0 0 4px; }
-.cid { font-family:var(--mono); font-size:11.5px; font-weight:700;
-  color:var(--muted); margin-right:4px; }
-.badge { display:inline-block; font-family:var(--mono); font-size:10.5px;
-  font-weight:600; padding:2px 8px; border-radius:5px;
-  border:1px solid var(--line); background:var(--card);
-  white-space:normal; overflow-wrap:anywhere; max-width:100%; line-height:1.35; }
-a.badge { text-decoration:none; }
-a.badge:hover { filter:brightness(.95); }
-.badge-row .badge { margin-left:0; }
-.badge.live { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 45%, transparent);
-  background:var(--ok-soft); }
-.badge.dead { color:var(--muted); background:var(--surface); }
-.badge.so, .badge.hole { color:var(--bad);
-  border-color:color-mix(in srgb, var(--bad) 45%, transparent);
-  background:var(--bad-soft); }
-.badge.walled { color:var(--mid);
-  border-color:color-mix(in srgb, var(--mid) 45%, transparent);
-  background:var(--mid-soft); }
-.badge.computed { color:var(--drv);
-  border-color:color-mix(in srgb, var(--drv) 45%, transparent);
-  background:var(--drv-soft); }
-.receipts { margin-top:10px; padding-top:9px; border-top:1px dashed var(--line);
+details.rcpt-drawer { margin:10px 0 0; }
+details.rcpt-drawer > summary { list-style:none; cursor:pointer;
+  font:600 11.5px var(--mono); color:var(--muted); display:inline-flex;
+  align-items:center; gap:5px; }
+details.rcpt-drawer > summary::-webkit-details-marker { display:none; }
+.receipts { margin-top:8px; padding-top:8px; border-top:1px dashed var(--line);
   font:11.5px/1.75 var(--mono); color:var(--muted); overflow-wrap:anywhere; }
 .receipts b { color:var(--ink); font-weight:600; }
-.receipts a { color:inherit; text-decoration:none;
-  border-bottom:1px dotted var(--muted); }
+.receipts a { color:inherit; text-decoration:none; border-bottom:1px dotted var(--muted); }
 .receipts a:hover { color:var(--accent); border-color:var(--accent); }
-.gdate { font:11px var(--mono); color:var(--muted); display:block; margin-top:2px; }
-tr:target td { background:var(--accent-soft); }
-li:target > .claim-line { background:var(--accent-soft); }
+
+/* Badges & Legacy Tree Anchor Compatibility */
+.badge-row { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 0; }
+.cid { font-family:var(--mono); font-size:11px; font-weight:700;
+  color:var(--muted); margin-right:5px; }
+.badge { display:inline-flex; align-items:center; gap:4px;
+  font:650 11px var(--sans); padding:3px 9px; border-radius:999px;
+  border:1px solid var(--line); background:var(--card); color:var(--ink2);
+  white-space:normal; overflow-wrap:anywhere; max-width:100%; line-height:1.3; }
+a.badge { text-decoration:none; }
+a.badge:hover { filter:brightness(.96); }
+.badge.live { color:var(--ok); border-color:var(--ok-line); background:var(--ok-soft); }
+.badge.dead { color:var(--muted); background:var(--surface); }
+.badge.so, .badge.hole { color:var(--bad); border-color:var(--bad-line); background:var(--bad-soft); }
+.badge.walled { color:var(--mid); border-color:var(--mid-line); background:var(--mid-soft); }
+.badge.computed { color:var(--drv); border-color:var(--drv-line); background:var(--drv-soft); }
+.badge.linch { color:var(--ok); border-color:var(--ok-line); background:var(--ok-soft); font-weight:700; }
+.badge.attack { color:var(--mid); border-color:var(--mid-line); background:var(--mid-soft); font-weight:700; }
+.gdate { font:11.5px var(--mono); color:var(--muted); display:block; margin-top:3px; }
+tr:target td, .fcard:target { box-shadow:0 0 0 2px var(--accent); }
 :target { scroll-margin-top:68px; }
-.map-hint { display:none; font:600 11px var(--mono); color:var(--muted);
-  margin:2px 0 6px; }
+
+/* Map & Replay */
 .mapwrap { overflow-x:auto; -webkit-overflow-scrolling:touch;
-  margin:12px 0 8px; position:relative; left:50%; transform:translateX(-50%);
-  width:min(96vw, 1220px); background:var(--card); border:1px solid var(--line);
-  border-radius:14px; padding:14px 10px 10px; box-shadow:var(--shadow); }
-.mapwrap svg { display:block; margin:0 auto; height:auto;
-  font-family:var(--sans); }
-.map-legend { display:flex; flex-wrap:wrap; gap:8px 14px; margin:8px 0 22px;
-  padding:8px 12px; background:var(--surface); border-radius:8px;
-  font:11px var(--mono); color:var(--muted); }
-.map-legend span { display:inline-flex; align-items:center; gap:6px; }
-.lg { display:inline-block; width:18px; height:0;
-  border-top:2px solid var(--muted); }
-.lg.atk { border-top-style:dashed; border-top-color:var(--mid); }
-.lg.drv { border-top-style:dashed; border-top-color:var(--drv); }
-.lg.grd { border-top-style:dotted; border-top-color:var(--ok); }
-.lgbox { display:inline-block; width:11px; height:11px; border-radius:3px;
-  background:var(--card); border:2px solid var(--ok); }
-.lgbox.hole { border-color:var(--bad); border-style:dashed; }
-.lgbox.root { border-color:var(--accent); }
+  margin:10px 0 8px; position:relative; left:50%; transform:translateX(-50%);
+  width:min(96vw, 1180px); background:var(--card); border:1px solid var(--line);
+  border-radius:16px; padding:14px 10px 10px; box-shadow:var(--shadow); }
+.mapwrap svg { display:block; margin:0 auto; height:auto; font-family:var(--sans); }
+.map-legend { display:flex; flex-wrap:wrap; gap:8px 14px; margin:8px 0 18px;
+  padding:8px 12px; background:var(--surface); border-radius:10px;
+  font:600 11.5px var(--sans); color:var(--muted); justify-content:center; }
+.map-legend span { display:inline-flex; align-items:center; gap:5px; }
+.map-legend .desk-only { color:var(--muted); font-weight:500; }
+.lg-dot { width:10px; height:10px; border-radius:999px; display:inline-block; }
 """ + _SVG_CSS + """
 .mapwrap a[data-id] { transition:opacity .25s ease; }
 .mapwrap a[data-id]:hover .card-bg,
-.mapwrap a[data-id]:hover .scard { stroke-width:2; }
+.mapwrap a[data-id]:hover .scard { stroke-width:2.2; }
 .mapwrap .dim { opacity:.12; }
 .mapwrap g[id^="mn-"], .mapwrap g[id^="mc-"] { transform-box:fill-box;
   transform-origin:center; transition:opacity .45s ease,
@@ -1472,21 +1557,20 @@ path.fut { opacity:0; }
   50% { transform:scale(1.03); } }
 g.now { animation:cg-pulse .75s ease-in-out 2; }
 .replaybar { display:flex; gap:8px; align-items:center; flex-wrap:wrap;
-  font:12px var(--mono); margin:4px 0 10px; }
-.replaybar button, .replaybar select { font:600 11.5px var(--mono);
-  padding:5px 12px; border:1px solid var(--line); background:var(--card);
-  color:var(--ink); border-radius:7px; cursor:pointer; }
+  font:12px var(--sans); margin:4px 0 10px; }
+.replaybar button, .replaybar select { font:600 12px var(--sans);
+  padding:6px 13px; border:1px solid var(--line); background:var(--card);
+  color:var(--ink); border-radius:8px; cursor:pointer; }
 .replaybar button:hover { border-color:var(--accent); color:var(--accent); }
 .replaybar .ractive, #rscrub { display:none; }
 .replaying .replaybar .ractive { display:inline-flex; gap:6px; align-items:center; }
-.replaying #rscrub { display:inline-block; flex:1; min-width:120px;
-  accent-color:var(--accent); }
-#rstep { color:var(--muted); font-size:11px; }
+.replaying #rscrub { display:inline-block; flex:1; min-width:120px; accent-color:var(--accent); }
+#rstep { color:var(--muted); font-size:11.5px; font-family:var(--mono); }
 .capbar { display:none; position:relative; overflow:hidden;
   background:var(--card); border:1px solid var(--line);
-  border-left:4px solid var(--accent); border-radius:10px;
-  padding:10px 15px 13px; min-height:68px; font:13.5px/1.45 var(--sans);
-  color:var(--ink); margin:0 0 10px; box-shadow:var(--shadow);
+  border-left:4px solid var(--accent); border-radius:12px;
+  padding:11px 15px 14px; min-height:68px; font:14px/1.42 var(--sans);
+  color:var(--ink); margin:0 0 12px; box-shadow:var(--shadow);
   transition:opacity .2s ease, transform .2s ease; }
 .capbar.cap-bad { border-left-color:var(--bad); }
 .capbar.cap-ok { border-left-color:var(--ok); }
@@ -1498,13 +1582,13 @@ g.now { animation:cg-pulse .75s ease-in-out 2; }
   gap:8px; margin-bottom:4px; }
 .capbar .ek { display:inline-block; font:700 10.5px var(--mono);
   letter-spacing:.06em; color:var(--accent); background:var(--accent-soft);
-  padding:2px 8px; border-radius:5px; }
+  padding:2px 9px; border-radius:999px; }
 .capbar.cap-bad .ek { color:var(--bad); background:var(--bad-soft); }
 .capbar.cap-ok .ek { color:var(--ok); background:var(--ok-soft); }
 .capbar.cap-drv .ek { color:var(--drv); background:var(--drv-soft); }
 .capbar.cap-mid .ek { color:var(--mid); background:var(--mid-soft); }
 .capbar .ecnt { font:600 11px var(--mono); color:var(--muted); }
-.capbar .ecap { color:var(--ink); overflow-wrap:anywhere; }
+.capbar .ecap { color:var(--ink); font-weight:600; overflow-wrap:anywhere; }
 .capbar .cprog { position:absolute; left:0; bottom:0; height:3px;
   background:var(--accent); transition:width .25s ease; }
 .capbar.cap-bad .cprog { background:var(--bad); }
@@ -1516,84 +1600,150 @@ g.now { animation:cg-pulse .75s ease-in-out 2; }
   padding-top:8px; margin-top:12px; }
 .replaying #rlog { display:block; }
 #rlog b { color:var(--accent); display:inline-block; min-width:96px; }
-.badge.linch { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 45%, transparent);
-  background:var(--ok-soft); font-weight:700; }
-.badge.attack { color:var(--mid); border-color:color-mix(in srgb, var(--mid) 45%, transparent);
-  background:var(--mid-soft); font-weight:700; }
-table { border-collapse:collapse; width:100%; font-size:14px;
-  background:var(--card); border:1px solid var(--line); border-radius:10px;
+
+/* Sources Cards / Table */
+table.sources { border-collapse:collapse; width:100%; font-size:14px;
+  background:var(--card); border:1px solid var(--line); border-radius:14px;
   overflow:hidden; box-shadow:var(--shadow); }
-th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line);
-  vertical-align:top; }
-tbody tr:last-child td { border-bottom:none; }
-th { font:700 10.5px var(--mono); letter-spacing:.09em; text-transform:uppercase;
-  color:var(--muted); background:var(--surface); }
+table.sources th, table.sources td { text-align:left; padding:12px 14px;
+  border-bottom:1px solid var(--line); vertical-align:top; }
+table.sources tbody tr:last-child td { border-bottom:none; }
+table.sources th { font:700 10.5px var(--mono); letter-spacing:.08em;
+  text-transform:uppercase; color:var(--muted); background:var(--surface); }
 td.mono, .mono { font-family:var(--mono); font-size:12px; font-weight:600; }
-blockquote { margin:6px 0 0; padding:4px 12px; border-left:3px solid var(--line);
-  color:var(--ink2); font-size:13px; font-style:italic; }
-details { margin:28px 0; }
-summary { cursor:pointer; font:600 13px var(--mono); color:var(--muted); }
+.src-head { display:flex; align-items:center; gap:10px; }
+.src-title { font-weight:650; color:var(--ink); text-decoration:none; }
+a.src-title:hover { color:var(--accent); text-decoration:underline; }
+details.src-drawer { margin:6px 0 0; }
+details.src-drawer > summary { list-style:none; cursor:pointer;
+  font:600 12px var(--sans); color:var(--muted); display:inline-flex;
+  align-items:center; gap:5px; }
+details.src-drawer > summary::-webkit-details-marker { display:none; }
+.src-att { margin-top:8px; font-size:13px; color:var(--ink2); line-height:1.5; }
+blockquote { margin:6px 0 0; padding:6px 12px; border-left:3px solid var(--line);
+  color:var(--ink2); font-size:13px; font-style:italic; background:var(--surface);
+  border-radius:0 8px 8px 0; }
+details#sec-trail { margin:28px 0; }
+details#sec-trail > summary { cursor:pointer; font:600 12.5px var(--mono); color:var(--muted); }
 .trailbox { background:var(--card); border:1px solid var(--line);
-  border-radius:10px; padding:12px 16px; font:11.5px/1.9 var(--mono);
+  border-radius:12px; padding:12px 16px; font:11.5px/1.9 var(--mono);
   overflow-x:auto; margin-top:10px; box-shadow:var(--shadow); }
 .tline { white-space:nowrap; }
-.tev { display:inline-block; min-width:104px; color:var(--accent);
-  font-weight:700; }
-.ledger { background:color-mix(in srgb, var(--bad) 5%, var(--card));
-  border:1.5px solid color-mix(in srgb, var(--bad) 55%, var(--line));
-  border-radius:8px; padding:12px 16px; margin:12px 0 4px; font-size:14px; }
-footer { margin-top:52px; color:var(--muted); font-size:12.5px;
+.tev { display:inline-block; min-width:104px; color:var(--accent); font-weight:700; }
+footer { margin-top:48px; color:var(--muted); font-size:12.5px;
   border-top:1px solid var(--line); padding-top:14px; }
 #copytext, .ptext { position:absolute; left:-9999px; top:0; }
 a { color:var(--accent); }
+
 @media (max-width: 680px) {
-  body { font-size:15px; line-height:1.6; }
+  body { font-size:15px; line-height:1.55; }
   header.top { flex-wrap:nowrap; padding:9px 14px; gap:8px; }
   .brand { font-size:11px; letter-spacing:.1em; }
-  nav.toc { display:none; }
-  .chip { font-size:10.5px; padding:3px 9px; max-width:44vw;
+  nav.toc, .map-legend .desk-only { display:none; }
+  .chip { font-size:10.5px; padding:4px 9px; max-width:46vw;
     overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #copybtn { padding:5px 10px; font-size:11.5px; white-space:nowrap; }
-  main { padding:16px 14px 64px; }
-  h1 { font-size:21px; line-height:1.25; margin:4px 0 6px; }
-  h2 { margin:26px 0 12px; }
-  #sec-verdict h2 { margin-top:14px; }
-  .verdict-card { padding:14px 14px; }
-  .verdict-line { font-size:16.5px; }
-  .stats { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px;
-    margin:12px 0 0; }
-  .stat { padding:8px 10px; }
-  .stat b { font-size:13px; }
-  article.passage { padding:12px 14px; }
-  .map-hint { display:block; }
+  #copybtn { padding:5px 10px; font-size:12px; white-space:nowrap; }
+  main { padding:14px 14px 64px; }
+  h1 { font-size:20px; line-height:1.26; }
+  h2 { margin:28px 0 10px; }
+  .verdict-card { padding:18px 16px 16px; border-radius:16px; }
+  .v-emblem { width:40px; height:40px; border-radius:12px; }
+  .verdict-line { font-size:17px; }
+  .stats { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  article.passage { padding:14px 15px; }
   .mapwrap { position:static; left:auto; transform:none; width:100%;
-    padding:10px 8px; border-radius:10px; }
-  .mapwrap svg:not(.svg-compact) { min-width:620px; }
-  ul.tree ul { padding-left:12px; margin:6px 0 6px 3px; }
-  .claim-line { padding:7px 9px; background:var(--card);
-    border:1px solid var(--line); border-radius:8px; }
-  .badge-row { margin:6px 0 0 0; }
-  .badge { font-size:10.5px; padding:3px 7px; }
-  table, thead, tbody, tr, td { display:block; width:100%; }
-  table { background:transparent; border:none; box-shadow:none; overflow:visible; }
-  thead { display:none; }
-  tbody tr { background:var(--card); border:1px solid var(--line);
-    border-radius:10px; padding:10px 12px; margin-bottom:10px;
-    box-shadow:var(--shadow); }
-  tbody td { border-bottom:none; padding:3px 0; overflow-wrap:anywhere; }
-  tbody td:first-child { font-size:12px; color:var(--muted); }
-  tbody td:nth-child(4) { margin-top:6px; padding-top:6px;
-    border-top:1px dashed var(--line); font-size:13px; }
+    padding:10px 6px 8px; border-radius:14px; }
+  .mapwrap svg { width:100%; min-width:0; }
+  .fcard-sub { margin-left:10px; padding-left:10px; }
+  .fcard-body { padding-left:15px; }
+  table.sources, table.sources thead, table.sources tbody,
+  table.sources tr, table.sources td { display:block; width:100%; }
+  table.sources { background:transparent; border:none; box-shadow:none; overflow:visible; }
+  table.sources thead { display:none; }
+  table.sources tbody tr { background:var(--card); border:1px solid var(--line);
+    border-radius:14px; padding:13px 14px; margin-bottom:10px; box-shadow:var(--shadow); }
+  table.sources tbody tr.row-walled { background:var(--mid-soft); border-color:var(--mid-line); }
+  table.sources tbody td { border-bottom:none; padding:2px 0; overflow-wrap:anywhere; }
+  table.sources tbody td.col-id { display:none; }
+  table.sources tbody td.col-att { margin-top:6px; padding-top:6px;
+    border-top:1px dashed var(--line); }
 }
 @media print {
   header.top { position:static; backdrop-filter:none; }
-  #copybtn, .pcopy, nav.toc, .map-hint { display:none; }
-  :root { --ink:#1a1613; --paper:#fff; --card:#fff; --surface:#f5f3ee;
-    --line:#ccc; --muted:#555; --shadow:none; }
-  article.passage, .trailbox, .stat, .ledger, .verdict-card, .mapwrap {
+  #copybtn, .pcopy, nav.toc { display:none; }
+  :root { --ink:#0f172a; --paper:#fff; --card:#fff; --surface:#f8fafc;
+    --line:#cbd5e1; --muted:#475569; --shadow:none; }
+  article.passage, .trailbox, .stat, .ledger, .verdict-card, .mapwrap, .fcard {
     break-inside:avoid; }
 }
 """
+
+# Treasure Tavern ("The Dithered" Studio Bible v1.0):
+# 90% deep indigo/ironwood ambient shadows, 10% electric cyan rune + amber lantern emissions
+_TAVERN_VARS = """
+:root {
+  --ink:#f0e6d2; --ink2:#b9c2d6; --paper:#0b0d17; --card:#131726;
+  --surface:#1b2033; --line:#2a314a; --muted:#7f8ba8;
+  --accent:#f59e0b; --accent-soft:rgba(245,158,11,.13); --accent-line:rgba(245,158,11,.45);
+  --ok:#22d3ee; --ok-soft:rgba(34,211,238,.12); --ok-line:rgba(34,211,238,.45);
+  --bad:#ef4444; --bad-soft:rgba(239,68,68,.15); --bad-line:rgba(239,68,68,.55);
+  --mid:#fbbf24; --mid-soft:rgba(251,191,36,.13); --mid-line:rgba(251,191,36,.46);
+  --drv:#a78bfa; --drv-soft:rgba(167,139,250,.14); --drv-line:rgba(167,139,250,.48);
+  --shadow:0 2px 10px rgba(0,0,0,.45), 0 0 0 1px rgba(148,163,184,.08);
+  --sans:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+"""
+
+_TAVERN_CSS = _TAVERN_VARS + """
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink:#f0e6d2; --ink2:#b9c2d6; --paper:#0b0d17; --card:#131726;
+    --surface:#1b2033; --line:#2a314a; --muted:#7f8ba8;
+    --accent:#f59e0b; --accent-soft:rgba(245,158,11,.13); --accent-line:rgba(245,158,11,.45);
+    --ok:#22d3ee; --ok-soft:rgba(34,211,238,.12); --ok-line:rgba(34,211,238,.45);
+    --bad:#ef4444; --bad-soft:rgba(239,68,68,.15); --bad-line:rgba(239,68,68,.55);
+    --mid:#fbbf24; --mid-soft:rgba(251,191,36,.13); --mid-line:rgba(251,191,36,.46);
+    --drv:#a78bfa; --drv-soft:rgba(167,139,250,.14); --drv-line:rgba(167,139,250,.48);
+  }
+}
+body.theme-tavern { background:var(--paper); color:var(--ink); }
+body.theme-tavern .brand { color:var(--accent); letter-spacing:.14em; }
+body.theme-tavern .chip.SUPPORTED,
+body.theme-tavern .chip.UNDECIDED,
+body.theme-tavern .v-emblem.SUPPORTED,
+body.theme-tavern .v-emblem.UNDECIDED,
+body.theme-tavern .c-ico.ok,
+body.theme-tavern .c-ico.mid,
+body.theme-tavern .c-ico.drv,
+body.theme-tavern .verdict-card .rwatch-link { color:#0b0d17; }
+body.theme-tavern .v-emblem.SUPPORTED { box-shadow:0 0 18px rgba(34,211,238,.32); }
+body.theme-tavern .v-emblem.REFUTED { box-shadow:0 0 18px rgba(239,68,68,.35); }
+body.theme-tavern .verdict-card.SUPPORTED {
+  background:linear-gradient(180deg, rgba(34,211,238,.13) 0%, #131726 60%);
+  box-shadow:0 0 0 1px var(--ok-line), 0 8px 28px rgba(0,0,0,.45); }
+body.theme-tavern .verdict-card.REFUTED {
+  background:linear-gradient(180deg, rgba(239,68,68,.16) 0%, #131726 60%);
+  box-shadow:0 0 0 1px var(--bad-line), 0 8px 28px rgba(0,0,0,.45); }
+body.theme-tavern .fcard { background:#131726; box-shadow:0 0 0 1px var(--line); }
+body.theme-tavern .fcard.f-drv { background:#18162b; box-shadow:0 0 0 1.5px var(--drv-line); }
+body.theme-tavern .fcard.f-mid { background:#1d1a1c; box-shadow:0 0 0 1.5px var(--mid-line); }
+body.theme-tavern .fcard.f-bad { background:#21141c; box-shadow:0 0 0 1.8px var(--bad); }
+body.theme-tavern .mapwrap { background:#0f1220; border-color:var(--line); }
+body.theme-tavern svg .ico-fg { stroke:#0b0d17; }
+body.theme-tavern svg .ico-fill { fill:#0b0d17; }
+body.theme-tavern svg .n-dead .ico-fg,
+body.theme-tavern svg .n-hole .ico-fg,
+body.theme-tavern svg .schip.so .ico-fg { stroke:#ffffff; }
+body.theme-tavern svg .pill-ok .pill-tx,
+body.theme-tavern svg .pill-linch .pill-tx { fill:#0b0d17; }
+body.theme-tavern svg .e-need:not(.e-dead) { stroke:#64748b; }
+"""
+
+
+def _resolve_theme(state, theme=None):
+    t = (theme or (state.get("meta") or {}).get("theme") or "default").strip().lower()
+    return "tavern" if t == "tavern" else "default"
 
 _JS = """
 async function copyText(ta, btn, label) {
@@ -1839,58 +1989,230 @@ def _grade_badges(state, cid):
     return "".join(out)
 
 
-def _tree_status_icon(state, cid, is_attack=False):
+def _ico(name, size=14):
+    """Crisp inline vector icon (works offline, in print, and across OS fonts)."""
+    paths = {
+        "check": '<path d="M3.2 8.4L6.4 11.6L12.8 4.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+        "x": '<path d="M4.2 4.2L11.8 11.8M11.8 4.2L4.2 11.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+        "eq": '<path d="M3.5 6H12.5M3.5 10H12.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+        "bolt": '<path d="M9.2 1.8L3.6 9H8L6.8 14.2L12.4 7H8L9.2 1.8Z" fill="currentColor"/>',
+        "lock": '<rect x="3.5" y="7" width="9" height="6.8" rx="1.8" stroke="currentColor" stroke-width="1.9"/><path d="M5.5 7V5.2a2.5 2.5 0 015 0V7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+        "play": '<path d="M4.5 3L13 8L4.5 13V3Z" fill="currentColor"/>',
+        "chev": '<path d="M4.5 6.2L8 9.8L11.5 6.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+        "arrow": '<path d="M8 1.5V13.5M4 9.5L8 14L12 9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+        "open": '<circle cx="8" cy="8" r="4.5" stroke="currentColor" stroke-width="2.1"/>',
+    }
+    p = paths.get(name, paths["open"])
+    return ('<svg width="%d" height="%d" viewBox="0 0 16 16" fill="none" '
+            'aria-hidden="true">%s</svg>' % (size, size, p))
+
+
+def _svg_ico(cx, cy, r, kind):
+    """Crisp circular vector emblem inside an SVG card or source chip."""
+    s = r / 11.0
+    tx = cx - 8.0 * s
+    ty = cy - 8.0 * s
+    if kind == "check":
+        glyph = '<path class="ico-fg" d="M3.4 8.4L6.6 11.5L12.7 4.9"/>'
+    elif kind == "x":
+        glyph = '<path class="ico-fg" d="M4.4 4.4L11.6 11.6M11.6 4.4L4.4 11.6"/>'
+    elif kind == "eq":
+        glyph = '<path class="ico-fg" d="M3.8 6H12.2M3.8 10H12.2"/>'
+    elif kind == "bolt":
+        glyph = '<path class="ico-fill" d="M9.1 2L3.8 9H7.9L6.9 14L12.2 7H8.1L9.1 2Z"/>'
+    elif kind == "lock":
+        glyph = ('<rect class="ico-fg" x="4" y="7.2" width="8" height="6" rx="1.5"/>'
+                 '<path class="ico-fg" d="M5.8 7.2V5.5a2.2 2.2 0 014.4 0v1.7"/>')
+    else:
+        glyph = '<circle class="ico-fg" cx="8" cy="8" r="3.6"/>'
+    return ('<g class="ico-g">'
+            '<circle class="ico-bg" cx="%.1f" cy="%.1f" r="%.1f"/>'
+            '<g transform="translate(%.1f %.1f) scale(%.3f)">%s</g></g>'
+            % (cx, cy, r, tx, ty, s, glyph))
+
+
+def _claim_visual_meta(state, cid, is_attack=False, vcheck_map=None):
+    """Return (tone, icon_name, short_sub_html, card_cls) for a claim card."""
+    vcheck_map = vcheck_map or {}
     holed = {h["claim"] for h in state["holes"]}
-    if cid in holed or _contradicted(state, cid):
-        return '<span class="st-ico st-bad" title="broken / hole">&#10005;</span>'
+    src_map = {s["id"]: s.get("ref", "") for s in state["sources"]}
+
+    if cid in holed:
+        why = next((h["why"] for h in state["holes"] if h["claim"] == cid), "ungroundable")
+        return "bad", "x", '<span class="c-src bad">Hole: %s</span>' % _esc(_clip_line(why, 58)), "f-bad"
+
+    contra = _contradicted(state, cid)
+    if contra:
+        sref = _short_source_ref(src_map.get(contra, contra), max_chars=28)
+        return "bad", "x", '<span class="c-src bad">%s contradicts this</span>' % _esc(sref), "f-bad"
+
     if is_computed(state, cid):
         has_expr, val, err = computed_eval(state, cid)
+        lp = state["linchpin"][-1] if state["linchpin"] else None
+        key_lbl = "Key math" if cid == lp else "Computed"
         if has_expr and (err is not None or val is False):
-            return '<span class="st-ico st-bad" title="derivation false">&#10005;</span>'
-        if _live_grounded(state, cid):
-            return '<span class="st-ico st-live" title="computed &amp; live">=</span>'
-        return '<span class="st-ico st-drv" title="computed">=</span>'
+            tag = "error" if err is not None else "False"
+            return "bad", "x", '<span class="c-src bad">%s · %s</span>' % (key_lbl, _esc(tag)), "f-bad"
+        if has_expr:
+            return "drv", "eq", '<span class="c-src drv">%s · %s</span>' % (key_lbl, _esc(val)), "f-drv"
+        return "drv", "eq", '<span class="c-src drv">%s · from %s</span>' % (key_lbl, _esc(", ".join(computed_inputs(state, cid)))), "f-drv"
+
+    ges = ground_edges(state, cid)
     if is_attack:
-        if _live_grounded(state, cid):
-            return '<span class="st-ico st-mid" title="grounded attack">&#9889;</span>'
-        return '<span class="st-ico st-mid" title="attack">&#9889;</span>'
-    if _live_grounded(state, cid):
-        return '<span class="st-ico st-live" title="live-grounded">&#10003;</span>'
+        att_src = ""
+        if ges:
+            s0 = ges[0]["source"]
+            att_src = " · " + _short_source_ref(src_map.get(s0, s0), max_chars=24)
+        # check if attack is answered (target still grounded)
+        targets = [e["src"] for e in state["edges"] if e["kind"] == "attack" and e["dst"] == cid]
+        fg_a = fully_grounded(state, cid)
+        answered = fg_a and all(fully_grounded(state, t) for t in targets)
+        if fg_a and not answered:
+            return "bad", "bolt", '<span class="c-src bad">Unanswered%s</span>' % _esc(att_src), "f-bad"
+        if answered:
+            return "mid", "bolt", '<span class="c-src ok">Handled%s</span>' % _esc(att_src), "f-mid"
+        return "mid", "bolt", '<span class="c-src mid">Not yet grounded%s</span>' % _esc(att_src), "f-mid"
+
+    if ges:
+        live = [e for e in ges if latest_grade(state, e["source"], cid) == "LIVE"]
+        if live:
+            e0 = live[0]
+            sref = _short_source_ref(src_map.get(e0["source"], e0["source"]), max_chars=28)
+            vc = vcheck_map.get((e0["source"], cid))
+            extra = " · bytes verified" if (vc and vc.get("ok")) else ""
+            if len(live) > 1:
+                extra = " (+%d more)" % (len(live) - 1) + extra
+            return "ok", "check", '<span class="c-src ok">%s%s</span>' % (_esc(sref), extra), ""
+        walled = [e for e in ges if latest_grade(state, e["source"], cid) == "WALLED"]
+        if walled:
+            sref = _short_source_ref(src_map.get(walled[0]["source"], walled[0]["source"]), max_chars=28)
+            return "mid", "lock", '<span class="c-src mid">%s · walled</span>' % _esc(sref), "f-mid"
+        e0 = ges[0]
+        g0 = latest_grade(state, e0["source"], cid) or "ungraded"
+        sref = _short_source_ref(src_map.get(e0["source"], e0["source"]), max_chars=28)
+        return "open", "open", '<span class="c-src">%s · %s</span>' % (_esc(sref), _esc(g0.lower())), ""
+
     kids = need_children(state, cid)
     if kids:
         res = try_close(state)
         if res[0] == "CLOSED":
-            return '<span class="st-ico st-live" title="closed">&#10003;</span>'
+            return "ok", "check", '<span class="c-src ok">%d premises verified</span>' % len(kids), ""
         if res[0] == "BROKEN":
-            return '<span class="st-ico st-bad" title="broken">&#10005;</span>'
-    return '<span class="st-ico st-open" title="open">&#9675;</span>'
+            return "bad", "x", '<span class="c-src bad">Broken at %s</span>' % _esc(res[1]), "f-bad"
+        return "open", "open", '<span class="c-src">Needs %d premise%s</span>' % (len(kids), "" if len(kids) == 1 else "s"), ""
+    return "open", "open", '<span class="c-src">Ungrounded</span>', ""
 
 
-def _tree_html(state, cid, is_attack=False, _seen=None):
-    # claim text on one line, badges on their own row beneath: scannable,
-    # and long badge sets can no longer break mid-sentence
+def _flow_card_html(state, cid, is_attack=False, _seen=None, vcheck_map=None):
     seen = set() if _seen is None else _seen
     if cid in seen:
-        return ('<li><div class="claim-line"><span class="cid">%s</span> '
-                '(cycle)</div></li>' % _esc(cid))
+        return ('<div class="fcard"><div class="fcard-static">'
+                '<span class="cid">%s</span> (cycle)</div></div>' % _esc(cid))
     branch = seen | {cid}
+    n = node(state, cid)
+    tone, ico_name, sub_html, fcls = _claim_visual_meta(
+        state, cid, is_attack=is_attack, vcheck_map=vcheck_map)
+
     lp = state["linchpin"][-1] if state["linchpin"] else None
     badges = ""
     if is_attack:
-        badges += '<span class="badge attack">ATTACK</span>'
+        badges += '<span class="badge attack">COUNTER</span>'
     if cid == lp:
         badges += '<span class="badge linch">LINCHPIN</span>'
     badges += _grade_badges(state, cid)
-    kids = "".join(_tree_html(state, k, False, branch)
-                   for k in need_children(state, cid))
-    kids += "".join(_tree_html(state, a, True, branch)
-                    for a in attackers_of(state, cid))
-    sub = "<ul>%s</ul>" % kids if kids else ""
-    brow = ('<div class="badge-row">%s</div>' % badges) if badges else ""
-    ico = _tree_status_icon(state, cid, is_attack)
-    return ('<li id="claim-%s"><div class="claim-line">'
-            '%s<span class="cid">%s</span> %s</div>%s%s</li>'
-            % (_esc(cid), ico, _esc(cid), _esc(node(state, cid)["text"]), brow, sub))
+
+    quotes_html = []
+    for e in ground_edges(state, cid):
+        if e.get("quote"):
+            quotes_html.append('<blockquote>"%s"</blockquote>' % _esc(e["quote"]))
+    detail_inner = ('<div class="meta">claim %s</div>' % _esc(cid)
+                    + ('<div class="badge-row">%s</div>' % badges if badges else "")
+                    + "".join(quotes_html))
+
+    kids_need = need_children(state, cid)
+    kids_att = attackers_of(state, cid)
+    sub_cards = []
+    for k in kids_need:
+        sub_cards.append(_flow_card_html(state, k, False, branch, vcheck_map))
+    for a in kids_att:
+        sub_cards.append(_flow_card_html(state, a, True, branch, vcheck_map))
+    nested = ('<div class="fcard-sub">%s</div>' % "".join(sub_cards)) if sub_cards else ""
+
+    return (
+        '<div class="fcard %s" id="claim-%s">'
+        '<details><summary>'
+        '<span class="c-ico %s">%s</span>'
+        '<div class="c-main"><div class="c-title">%s</div>'
+        '<div class="c-sub">%s<span class="chev">%s</span></div></div>'
+        '</summary>'
+        '<div class="fcard-body">%s</div></details>%s</div>'
+        % (fcls, _esc(cid), tone, _ico(ico_name, 14), _esc(n["text"]),
+           sub_html, _ico("chev", 14), detail_inner, nested))
+
+
+def _proof_flow_html(state, close_res, vcheck_map=None):
+    """Glanceable vertical directional proof flow (root is the hero above)."""
+    if not state["nodes"]:
+        return ""
+    root_id = state["nodes"][0]["id"]
+    kids = need_children(state, root_id)
+    attacks = attackers_of(state, root_id)
+
+    # On BROKEN runs, spotlight the failure path first and fold passing premises
+    if close_res[0] == "BROKEN":
+        dead_cid = close_res[1]
+        need_par = {e["dst"]: e["src"] for e in state["edges"] if e["kind"] == "need"}
+        dead_chain = {dead_cid}
+        cur = dead_cid
+        while cur in need_par and need_par[cur] not in dead_chain:
+            dead_chain.add(need_par[cur])
+            cur = need_par[cur]
+
+        bad_cards, ok_cards = [], []
+        for k in kids:
+            card = _flow_card_html(state, k, False, {root_id}, vcheck_map)
+            if k in dead_chain:
+                bad_cards.append(card)
+            else:
+                ok_cards.append(card)
+        for a in attacks:
+            card = _flow_card_html(state, a, True, {root_id}, vcheck_map)
+            if a in dead_chain:
+                bad_cards.append(card)
+            else:
+                ok_cards.append(card)
+        if not bad_cards and dead_cid != root_id and node(state, dead_cid):
+            bad_cards.append(_flow_card_html(state, dead_cid, False, {root_id}, vcheck_map))
+
+        out = ['<div class="flow-arrow bad">%s<span>Broke here</span></div>'
+               % _ico("arrow", 15)]
+        out.append('<div class="flow-stack">%s</div>' % "".join(bad_cards))
+        if ok_cards:
+            out.append(
+                '<details class="muted-group"><summary>'
+                '<span>%d other premise%s checked</span>'
+                '<span class="chev">%s</span></summary>'
+                '<div class="flow-stack">%s</div></details>'
+                % (len(ok_cards), "" if len(ok_cards) == 1 else "s",
+                   _ico("chev", 14), "".join(ok_cards)))
+        return "".join(out)
+
+    # SUPPORTED or UNDECIDED: clean vertical flow with directional arrows
+    out = []
+    if kids:
+        lbl = "Why it holds" if close_res[0] == "CLOSED" else "Premises"
+        out.append('<div class="flow-arrow">%s<span>%s</span></div>'
+                   % (_ico("arrow", 15), lbl))
+        out.append('<div class="flow-stack">%s</div>'
+                   % "".join(_flow_card_html(state, k, False, {root_id}, vcheck_map)
+                             for k in kids))
+    if attacks:
+        out.append('<div class="flow-arrow mid">%s<span>Counter checked</span></div>'
+                   % _ico("arrow", 15))
+        out.append('<div class="flow-stack">%s</div>'
+                   % "".join(_flow_card_html(state, a, True, {root_id}, vcheck_map)
+                             for a in attacks))
+    return "".join(out)
 
 
 def _tree_text(state, cid, indent=0, is_attack=False, _seen=None):
@@ -1989,28 +2311,26 @@ def _card_receipt(state, cid, dead_path, res, max_chars=34):
     explains its proof or failure status without tracing source wires."""
     for h in state["holes"]:
         if h["claim"] == cid:
-            return "rf-bad", _clip_line("\u2715 HOLE: " + h["why"], max_chars)
+            return "rf-bad", _clip_line("Hole: " + h["why"], max_chars)
     contra = _contradicted(state, cid)
     if contra:
-        return "rf-bad", _clip_line("\u2715 %s says otherwise" % contra, max_chars)
+        return "rf-bad", _clip_line("%s says otherwise" % contra, max_chars)
     if is_computed(state, cid):
         inputs = computed_inputs(state, cid)
         ins = ", ".join(inputs)
         has_expr, val, err = computed_eval(state, cid)
         if has_expr and (err is not None or val is False):
             tag = "ERR" if err is not None else "FALSE"
-            return "rf-bad", _clip_line("\u2715 %s -> %s" % (ins, tag), max_chars)
+            return "rf-bad", _clip_line("%s -> %s" % (ins, tag), max_chars)
         if has_expr:
             cls = "rf-ok" if _live_grounded(state, cid) else "rf-drv"
-            return cls, _clip_line("= %s -> %s" % (ins, val), max_chars)
+            return cls, _clip_line("%s -> %s" % (ins, val), max_chars)
         cls = "rf-ok" if _live_grounded(state, cid) else "rf-drv"
-        return cls, _clip_line("= from " + ins, max_chars)
+        return cls, _clip_line("from " + ins, max_chars)
     ges = ground_edges(state, cid)
     if ges:
         src_map = {s["id"]: s.get("ref", "") for s in state["sources"]}
-        live_sids = []
-        walled_sids = []
-        other_sids = []
+        live_sids, walled_sids, other_sids = [], [], []
         for e in ges:
             sid = e["source"]
             g = latest_grade(state, sid, cid) or "UNGR"
@@ -2023,23 +2343,23 @@ def _card_receipt(state, cid, dead_path, res, max_chars=34):
         if live_sids:
             if len(live_sids) == 1:
                 sid = live_sids[0]
-                ref = _short_source_ref(src_map.get(sid, ""), max_chars=max(12, max_chars - len(sid) - 6))
-                lbl = "\u2713 %s \u00b7 %s" % (sid, ref) if ref else "\u2713 %s LIVE" % sid
+                ref = _short_source_ref(src_map.get(sid, ""), max_chars=max(12, max_chars - 2))
+                lbl = ref or (sid + " LIVE")
             else:
-                lbl = "\u2713 %s \u00b7 LIVE" % ", ".join(live_sids)
+                lbl = ", ".join(live_sids) + " · LIVE"
             return "rf-ok", _clip_line(lbl, max_chars)
         if walled_sids:
-            return "rf-mid", _clip_line("\u2298 %s \u00b7 WALLED" % ", ".join(walled_sids), max_chars)
+            return "rf-mid", _clip_line("%s · WALLED" % ", ".join(walled_sids), max_chars)
         sid, g = other_sids[0]
-        return "rf-muted", _clip_line("\u25cb %s \u00b7 %s" % (sid, g), max_chars)
+        return "rf-muted", _clip_line("%s · %s" % (sid, g), max_chars)
     kids = need_children(state, cid)
     if res[0] == "BROKEN" and cid in dead_path:
-        return "rf-bad", _clip_line("\u2715 broken at %s (%s)" % (res[1], res[2]), max_chars)
+        return "rf-bad", _clip_line("Broken at %s (%s)" % (res[1], res[2]), max_chars)
     if kids:
         if res[0] == "CLOSED":
-            return "rf-ok", _clip_line("\u2713 %d/%d premises hold" % (len(kids), len(kids)), max_chars)
-        return "rf-muted", _clip_line("needs %d premise%s" % (len(kids), "" if len(kids) == 1 else "s"), max_chars)
-    return "rf-muted", "ungrounded"
+            return "rf-ok", _clip_line("%d/%d premises hold" % (len(kids), len(kids)), max_chars)
+        return "rf-muted", _clip_line("Needs %d premise%s" % (len(kids), "" if len(kids) == 1 else "s"), max_chars)
+    return "rf-muted", "Ungrounded"
 
 
 def _balanced_rows(items, max_per_row):
@@ -2056,14 +2376,17 @@ def _balanced_rows(items, max_per_row):
 
 
 def _svg_parts(state, links=True, compact=False):
-    """Shared SVG body builder for the argument map.
-    Desktop mode uses up to 4 claim cards / 5 source cards per row.
-    Compact/mobile portrait mode uses a 540px 2-column grid with a wide
-    hero hypothesis card and larger type for instant phone readability."""
+    """Shared SVG body builder for the argument map with directional arrowheads,
+    crisp vector status emblems, and clean non-crossing tiers for computed
+    and counter claims."""
     if not state["nodes"]:
         return 0, 0, ""
     nids = {n["id"] for n in state["nodes"]}
     root = state["nodes"][0]["id"]
+    attack_pairs = {(e["src"], e["dst"]) for e in state["edges"]
+                    if e["kind"] == "attack"}
+    attack_nodes = {d for _, d in attack_pairs}
+
     layer, order, queue = {root: 0}, [root], [root]
     kids_of = {}
     while queue:
@@ -2075,17 +2398,65 @@ def _svg_parts(state, links=True, compact=False):
                 layer[k] = layer[c] + 1
                 order.append(k)
                 queue.append(k)
+
+    # Push computed claims strictly below their inputs so math arrows flow downward
+    for _ in range(len(order)):
+        changed = False
+        for c in order:
+            if is_computed(state, c):
+                ins = [inp for inp in computed_inputs(state, c) if inp in layer]
+                if ins:
+                    want = max(layer[inp] for inp in ins) + 1
+                    if layer[c] < want:
+                        layer[c] = want
+                        changed = True
+        if not changed:
+            break
+
+    # In compact mobile mode, place root-attached counters cleanly on the last tier
+    # along with any premises that support the counter beneath it
+    if compact and attack_nodes:
+        att_sub = set()
+        for a in order:
+            if a in attack_nodes and (root, a) in attack_pairs:
+                stk = [a]
+                while stk:
+                    u = stk.pop()
+                    if u in att_sub:
+                        continue
+                    att_sub.add(u)
+                    for ch in need_children(state, u):
+                        if ch in layer:
+                            stk.append(ch)
+        non_att_max = max((layer[c] for c in order if c not in att_sub), default=0)
+        for a in order:
+            if a in attack_nodes and (root, a) in attack_pairs:
+                shift = max(0, (non_att_max + 1) - layer[a])
+                if shift:
+                    q2 = [a]
+                    seen2 = set()
+                    while q2:
+                        u = q2.pop(0)
+                        if u in seen2:
+                            continue
+                        seen2.add(u)
+                        layer[u] += shift
+                        for ch in need_children(state, u):
+                            if ch in layer:
+                                q2.append(ch)
+
     depth = max(layer.values()) + 1
     layers = [[c for c in order if layer[c] == i] for i in range(depth)]
+    layers = [l for l in layers if l]
 
     if compact:
-        NW, NH, GX, GY, ROW_GAP = 246, 118, 16, 34, 22
-        SW, SH, SGX, SGY = 246, 48, 16, 10
-        PAD_X, PAD_TOP = 16, 12
+        NW, NH, GX, GY, ROW_GAP = 248, 112, 16, 42, 18
+        SW, SH, SGX, SGY = 248, 46, 16, 10
+        PAD_X, PAD_TOP = 16, 14
         max_claim_cols, max_src_cols = 2, 2
     else:
-        NW, NH, GX, GY, ROW_GAP = 252, 104, 18, 46, 18
-        SW, SH, SGX, SGY = 178, 46, 14, 10
+        NW, NH, GX, GY, ROW_GAP = 256, 104, 20, 50, 18
+        SW, SH, SGX, SGY = 186, 46, 14, 10
         PAD_X, PAD_TOP = 24, 18
         max_claim_cols, max_src_cols = 4, 5
 
@@ -2096,19 +2467,22 @@ def _svg_parts(state, links=True, compact=False):
                        for rows in layer_rows for r in rows), default=NW)
     max_src_w = max((len(r) * SW + max(len(r) - 1, 0) * SGX
                      for r in src_rows), default=0)
-    min_w = (2 * NW + GX) if compact else 520
+    min_w = (2 * NW + GX) if compact else 540
     width = max(max_claim_w, max_src_w, min_w) + 2 * PAD_X
 
     pos, size = {}, {}
+    tier_bounds = []
     cur_y = PAD_TOP
     for li, rows in enumerate(layer_rows):
+        t_top = cur_y
         for ri, row in enumerate(rows):
-            if li == 0 and len(row) == 1:
-                cw = (width - 2 * PAD_X) if compact else min(width - 2 * PAD_X, 420)
-                root_len = len(node(state, row[0])["text"])
-                ch = 122 if (compact and root_len > 95) else 104
-            elif compact and len(row) == 1:
-                cw, ch = 360, NH
+            if len(row) == 1:
+                cw = (width - 2 * PAD_X) if compact else min(width - 2 * PAD_X, 440)
+                tlen = len(node(state, row[0])["text"])
+                if li == 0:
+                    ch = 116 if (compact and tlen > 75) else 98
+                else:
+                    ch = 104 if (compact and tlen > 75) else 94
             else:
                 cw, ch = NW, NH
             row_w = len(row) * cw + max(len(row) - 1, 0) * GX
@@ -2117,12 +2491,13 @@ def _svg_parts(state, links=True, compact=False):
                 pos[c] = (x0 + j * (cw + GX), cur_y)
                 size[c] = (cw, ch)
             cur_y += ch + (ROW_GAP if ri < len(rows) - 1 else 0)
+        tier_bounds.append((t_top, cur_y, layers[li]))
         if li < len(layer_rows) - 1:
             cur_y += GY
 
     # Sources shelf separated cleanly below claims
     spos = {}
-    shelf_y = cur_y + (30 if compact else 38)
+    shelf_y = cur_y + (28 if compact else 36)
     if src_rows:
         sy = shelf_y + (22 if compact else 20)
         for ri, srow in enumerate(src_rows):
@@ -2135,8 +2510,6 @@ def _svg_parts(state, links=True, compact=False):
     else:
         height = cur_y + 18
 
-    # kill path: on a BROKEN graph, the dead claim and its chain up to
-    # the root render loud, so the cause of death reads as geometry
     res = try_close(state)
     dead_path, dead_edges = set(), set()
     if res[0] == "BROKEN":
@@ -2153,22 +2526,51 @@ def _svg_parts(state, links=True, compact=False):
         '<defs>'
         '<filter id="cg-sh" x="-8%" y="-10%" width="116%" height="126%">'
         '<feDropShadow dx="0" dy="2" stdDeviation="3" '
-        'flood-color="#1f1b16" flood-opacity="0.07"/>'
+        'flood-color="#0f172a" flood-opacity="0.08"/>'
         '</filter>'
+        '<marker id="cg-arr-need" viewBox="0 0 10 10" refX="8.5" refY="5" '
+        'markerWidth="6" markerHeight="6" orient="auto">'
+        '<path d="M1 1.5L9 5L1 8.5z" fill="var(--muted)"/></marker>'
+        '<marker id="cg-arr-derive" viewBox="0 0 10 10" refX="8.5" refY="5" '
+        'markerWidth="6.5" markerHeight="6.5" orient="auto">'
+        '<path d="M1 1.5L9 5L1 8.5z" fill="var(--drv)"/></marker>'
+        '<marker id="cg-arr-attack" viewBox="0 0 10 10" refX="8.5" refY="5" '
+        'markerWidth="6" markerHeight="6" orient="auto">'
+        '<path d="M1 1.5L9 5L1 8.5z" fill="var(--mid)"/></marker>'
+        '<marker id="cg-arr-dead" viewBox="0 0 10 10" refX="8.5" refY="5" '
+        'markerWidth="6.5" markerHeight="6.5" orient="auto">'
+        '<path d="M1 1.5L9 5L1 8.5z" fill="var(--bad)"/></marker>'
         '</defs>'
     )
     edge_parts = []
-    attack_pairs = {(e["src"], e["dst"]) for e in state["edges"]
-                    if e["kind"] == "attack"}
-
-    # Need & attack edges
     mid_x = width / 2.0
+
+    # Need & attack edges with real directional arrowheads
     for c, kids in kids_of.items():
         cw, ch = size[c]
         for k in kids:
             kw, kh = size[k]
+            # Skip direct root->computed need line if computed already receives visible derive arrows from premises
+            if compact and is_computed(state, k) and any(inp in pos for inp in computed_inputs(state, k)):
+                # Still emit path (subtle) so replay/hover IDs remain intact
+                x1, y1 = pos[c][0] + cw / 2.0, pos[c][1] + ch
+                x2, y2 = pos[k][0] + kw / 2.0, pos[k][1] - 4
+                cls = "e-need e-dead" if (c, k) in dead_edges else "e-need"
+                d = ("M%.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f "
+                     "L %.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f"
+                     % (x1, y1, x1, y1 + 16, mid_x, y1 + 12, mid_x, y1 + 26,
+                        mid_x, y2 - 20, mid_x, y2 - 8, x2, y2 - 14, x2, y2))
+                edge_parts.append(
+                    '<path id="me-%s-%s" d="%s" class="%s" style="opacity:%s" '
+                    'data-kind="need" data-from="%s" data-to="%s">'
+                    '<title>%s needs %s</title></path>'
+                    % (_esc(c), _esc(k), d, cls,
+                       "1" if (c, k) in dead_edges else ".22",
+                       _esc(c), _esc(k), _esc(c), _esc(k)))
+                continue
+
             x1, y1 = pos[c][0] + cw / 2.0, pos[c][1] + ch
-            x2, y2 = pos[k][0] + kw / 2.0, pos[k][1]
+            x2, y2 = pos[k][0] + kw / 2.0, pos[k][1] - 4
             atk = (c, k) in attack_pairs
             cls = "e-attack" if atk else "e-need"
             if (c, k) in dead_edges:
@@ -2178,9 +2580,9 @@ def _svg_parts(state, links=True, compact=False):
                 d = ("M%.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f "
                      "L %.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f"
                      % (x1, y1, x1, y1 + 18, mid_x, y1 + 10, mid_x, y1 + 26,
-                        mid_x, y2 - 16, mid_x, y2 - 6, x2, y2 - 14, x2, y2))
+                        mid_x, y2 - 18, mid_x, y2 - 6, x2, y2 - 14, x2, y2))
             else:
-                dy = max(20.0, (y2 - y1) * 0.45)
+                dy = max(18.0, (y2 - y1) * 0.48)
                 d = "M%.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f" % (
                     x1, y1, x1, y1 + dy, x2, y2 - dy, x2, y2)
             edge_parts.append(
@@ -2191,7 +2593,7 @@ def _svg_parts(state, links=True, compact=False):
                    "attack" if atk else "need", _esc(c), _esc(k),
                    _esc(c), rel, _esc(k)))
 
-    # Computed derivation edges (staggered arcs so multiple inputs never collide)
+    # Computed derivation edges: arrow points FROM input INTO computed node!
     for c in order:
         if not is_computed(state, c):
             continue
@@ -2199,31 +2601,54 @@ def _svg_parts(state, links=True, compact=False):
         formula = deriv.get("formula", "")
         valid_ins = [inp for inp in computed_inputs(state, c) if inp in pos]
         cw, ch = size[c]
+        n_ins = len(valid_ins)
         for idx, inp in enumerate(valid_ins):
             iw, ih = size[inp]
-            x1, y1 = pos[c][0] + cw / 2.0, pos[c][1] + ch
-            x2, y2 = pos[inp][0] + iw / 2.0, pos[inp][1]
-            if pos[c][1] == pos[inp][1]:
-                mx = (x1 + x2) / 2.0
-                arch = 22 + idx * 14
+            ix = pos[inp][0] + iw / 2.0
+            iy_bot = pos[inp][1] + ih
+            # Spread landing points cleanly across top of computed card
+            spread = min(cw * 0.45, 70.0)
+            off = ((idx - (n_ins - 1) / 2.0) * (spread / max(n_ins - 1, 1))) if n_ins > 1 else 0.0
+            cx_top = pos[c][0] + cw / 2.0 + off
+            cy_top = pos[c][1] - 4
+            if pos[c][1] > pos[inp][1]:
+                dy = max(18.0, (cy_top - iy_bot) * 0.5)
+                d = "M%.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f" % (
+                    ix, iy_bot, ix, iy_bot + dy, cx_top, cy_top - dy, cx_top, cy_top)
+            elif pos[c][1] == pos[inp][1]:
+                mx = (ix + cx_top) / 2.0
+                arch = 24 + idx * 14
                 d = "M%.0f %.0f Q %.0f %.0f, %.0f %.0f" % (
-                    x1, y1, mx, y1 + arch, x2, pos[inp][1] + ih)
-            elif pos[c][1] > pos[inp][1]:
-                y1_top = pos[c][1]
-                y2_bot = pos[inp][1] + ih
-                dy = max(18.0, (y1_top - y2_bot) * 0.5)
-                d = "M%.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f" % (
-                    x1, y1_top, x1, y1_top - dy, x2, y2_bot + dy, x2, y2_bot)
+                    ix, iy_bot, mx, iy_bot + arch, cx_top, pos[c][1] + ch + 3)
             else:
-                dy = max(20.0, (y2 - y1) * 0.45)
+                dy = max(18.0, (pos[inp][1] - (pos[c][1] + ch)) * 0.5)
                 d = "M%.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f" % (
-                    x1, y1, x1, y1 + dy, x2, y2 - dy, x2, y2)
+                    ix, pos[inp][1], ix, pos[inp][1] - dy,
+                    cx_top, pos[c][1] + ch + dy, cx_top, pos[c][1] + ch + 4)
             tip = "%s computed from %s: %s" % (c, inp, formula)
             edge_parts.append(
                 '<path id="md-%s-%s" d="%s" class="e-derive" '
                 'data-kind="derive" data-from="%s" data-to="%s">'
                 '<title>%s</title></path>'
                 % (_esc(c), _esc(inp), d, _esc(c), _esc(inp), _esc(tip)))
+
+    # Compact directional tier tags between tiers (NEEDS / = MATH / COUNTER)
+    if compact and len(tier_bounds) > 1:
+        for i in range(len(tier_bounds) - 1):
+            _, y_end, _ = tier_bounds[i]
+            y_next, _, next_nodes = tier_bounds[i + 1]
+            mid_y = (y_end + y_next) / 2.0
+            if all(is_computed(state, x) for x in next_nodes):
+                tcls, tlbl, tw = "tier-tag-drv", "= MATH", 64
+            elif all(x in attack_nodes for x in next_nodes):
+                tcls, tlbl, tw = "tier-tag-mid", "COUNTER", 72
+            else:
+                tcls, tlbl, tw = "", "NEEDS", 58
+            edge_parts.append(
+                '<g class="tier-tag %s">'
+                '<rect class="tier-tag-bg" x="%.0f" y="%.0f" width="%d" height="17" rx="8.5"/>'
+                '<text class="tier-tag-tx" x="%.0f" y="%.0f" text-anchor="middle">%s</text>'
+                '</g>' % (tcls, mid_x - tw / 2.0, mid_y - 9, tw, mid_x, mid_y + 3, tlbl))
 
     # Ground edges to source shelf
     gcounts = {}
@@ -2244,7 +2669,7 @@ def _svg_parts(state, links=True, compact=False):
         if e.get("quote"):
             tip += ' :: "%s"' % e["quote"]
         gid = _ground_edge_id(gcounts, e["claim"], e["source"])
-        dy = max(24.0, (y2 - y1) * 0.45)
+        dy = max(22.0, (y2 - y1) * 0.45)
         edge_parts.append(
             '<path id="%s" d="M%.0f %.0f C %.0f %.0f, '
             '%.0f %.0f, %.0f %.0f" class="e-ground %s" '
@@ -2261,17 +2686,18 @@ def _svg_parts(state, links=True, compact=False):
             '<text x="%d" y="%.0f" class="shelf-lbl">SOURCES</text>'
             % (PAD_X, shelf_y, width - PAD_X, shelf_y, PAD_X, shelf_y + 13))
 
-    # Foreground claim cards
+    # Foreground claim cards with crisp circular vector emblems
     node_parts = []
     holed = {h["claim"] for h in state["holes"]}
     lp = state["linchpin"][-1] if state["linchpin"] else None
-    attack_nodes = {d for _, d in attack_pairs}
     for c in order:
         x, y = pos[c]
         cw, ch = size[c]
         cls = "node"
         if c == root:
             cls += " n-root"
+            if res[0] == "CLOSED":
+                cls += " n-eval"
         if c in attack_nodes:
             cls += " n-attack"
         if is_computed(state, c):
@@ -2285,60 +2711,89 @@ def _svg_parts(state, links=True, compact=False):
         if c in dead_path:
             cls += " n-dead"
 
-        # Status pills right-aligned in card header
+        # Choose circular emblem icon
+        if c in holed or c in dead_path or _contradicted(state, c):
+            em_kind = "x"
+        elif is_computed(state, c):
+            has_expr, val, err = computed_eval(state, c)
+            em_kind = "x" if (has_expr and (err is not None or val is False)) else "eq"
+        elif c in attack_nodes:
+            em_kind = "bolt"
+        elif _live_grounded(state, c) or (c == root and res[0] == "CLOSED"):
+            em_kind = "check"
+        else:
+            em_kind = "open"
+
+        # Concise status pill (at most 1-2 short pills, never cluttered)
         pill_specs = []
         if c in dead_path and c not in holed:
-            pill_specs.append(("DEAD", "pill-dead"))
-        if c in holed:
+            pill_specs.append(("BROKEN", "pill-dead"))
+        elif c in holed:
             pill_specs.append(("HOLE", "pill-hole"))
-        if is_computed(state, c):
-            pill_specs.append(("COMPUTED", "pill-computed"))
-        if c == lp:
-            pill_specs.append(("LINCHPIN", "pill-linch"))
-        if c in attack_nodes:
-            pill_specs.append(("ATTACK", "pill-attack"))
+        elif c == root and res[0] == "CLOSED":
+            pill_specs.append(("HOLDS", "pill-ok"))
+        elif is_computed(state, c):
+            has_expr, val, err = computed_eval(state, c)
+            if has_expr and val is True:
+                pill_specs.append(("TRUE", "pill-ok"))
+            elif has_expr and (err is not None or val is False):
+                pill_specs.append(("FALSE", "pill-dead"))
+            else:
+                pill_specs.append(("MATH", "pill-computed"))
+        elif c in attack_nodes:
+            pill_specs.append(("COUNTER", "pill-attack"))
+        elif c == lp:
+            pill_specs.append(("KEY", "pill-linch"))
 
         pills_svg = []
-        rx_cursor = x + cw - 10
-        pill_h = 17 if compact else 16
-        pill_cw = 6.6 if compact else 6.0
+        rx_cursor = x + cw - 12
+        pill_h = 19 if compact else 17
+        pill_cw = 7.2 if compact else 6.4
         for label, pcls in pill_specs:
-            pw = max(36, int(len(label) * pill_cw + 12))
+            pw = max(44, int(len(label) * pill_cw + 14))
             px = rx_cursor - pw
             pills_svg.append(
                 '<g class="%s">'
-                '<rect class="pill-bg" x="%.0f" y="%.0f" width="%d" height="%d" rx="4"/>'
+                '<rect class="pill-bg" x="%.0f" y="%.0f" width="%d" height="%d" rx="9.5"/>'
                 '<text class="pill-tx" x="%.0f" y="%.0f" text-anchor="middle">%s</text>'
                 '</g>'
-                % (pcls, px, y + 8, pw, pill_h, px + pw / 2.0,
-                   y + (20 if compact else 19), _esc(label)))
-            rx_cursor = px - 5
+                % (pcls, px, y + 9, pw, pill_h, px + pw / 2.0,
+                   y + (22 if compact else 21), _esc(label)))
+            rx_cursor = px - 6
 
         text = node(state, c)["text"]
+        ico_r = 10.5 if compact else 9.0
+        ico_x = x + 22
+        ico_y = y + (21 if compact else 19)
+        id_x = ico_x + ico_r + 7
+
+        # Carefully calibrated character limits so bold text NEVER clips card edges
+        is_wide = cw >= 360
         if compact and c == root:
-            max_chars = 54
-            max_lines = 3 if ch > 108 else 2
-            ty0, tstep = y + 44, 19
-            div_y = y + (95 if ch > 108 else 77)
-            rcpt_y = div_y + 16
-            rcpt_chars = 56
+            max_chars = int((cw - 34) / 9.2)
+            max_lines = 3 if ch > 104 else 2
+            ty0, tstep = y + 48, 19
+            div_y = y + (ch - 26)
+            rcpt_y = y + (ch - 10)
+            rcpt_chars = int((cw - 32) / 7.2)
         elif compact:
-            max_chars = int((cw - 28) / 8.0)
-            max_lines = 3
-            ty0, tstep = y + 44, 17
-            div_y, rcpt_y = y + 90, y + 107
-            rcpt_chars = int((cw - 26) / 7.2)
+            max_chars = int((cw - 32) / (8.4 if is_wide else 8.6))
+            max_lines = 2 if is_wide else 3
+            ty0, tstep = (y + 48, 18) if is_wide else (y + 44, 15.5)
+            div_y, rcpt_y = y + (ch - 26), y + (ch - 10)
+            rcpt_chars = int((cw - 30) / 7.2)
         else:
-            max_chars = int((cw - 28) / 7.2)
-            max_lines = 3
-            ty0, tstep = y + 39, 16
-            div_y, rcpt_y = y + 81, y + 95
-            rcpt_chars = int((cw - 26) / 6.6)
+            char_w = 8.4 if c == root else 7.6
+            max_chars = int((cw - 32) / char_w)
+            max_lines = 2 if is_wide else 3
+            ty0, tstep = y + 42, 16
+            div_y, rcpt_y = y + (ch - 24), y + (ch - 9)
+            rcpt_chars = int((cw - 28) / 6.8)
 
         lines = _wrap_lines(text, max_chars=max_chars, max_lines=max_lines)
         text_svg = "".join(
             '<text class="ctext" x="%.0f" y="%.0f">%s</text>'
-            % (x + 14, ty0 + idx * tstep, _esc(ln))
+            % (x + 15, ty0 + idx * tstep, _esc(ln))
             for idx, ln in enumerate(lines))
 
         rcls, rtxt = _card_receipt(state, c, dead_path, res, max_chars=rcpt_chars)
@@ -2347,17 +2802,19 @@ def _svg_parts(state, links=True, compact=False):
             '<line class="card-div" x1="%.0f" y1="%.0f" x2="%.0f" y2="%.0f"/>'
             '<text class="card-rcpt-tx %s" x="%.0f" y="%.0f">%s</text>'
             '</g>'
-            % (x + 12, div_y, x + cw - 12, div_y, rcls, x + 14, rcpt_y, _esc(rtxt)))
+            % (x + 14, div_y, x + cw - 14, div_y, rcls, x + 15, rcpt_y, _esc(rtxt)))
 
         body = (
             '<g id="mn-%s" class="%s"><title>%s</title>'
-            '<rect class="card-bg" x="%.0f" y="%.0f" width="%d" height="%d" rx="10" filter="url(#cg-sh)"/>'
-            '<rect class="card-bar" x="%.0f" y="%.0f" width="4" height="%d" rx="2"/>'
+            '<rect class="card-bg" x="%.0f" y="%.0f" width="%d" height="%d" rx="12" filter="url(#cg-sh)"/>'
+            '<rect class="card-bar" x="%.0f" y="%.0f" width="4.5" height="%d" rx="2.2"/>'
+            '%s'
             '<text class="nid" x="%.0f" y="%.0f">%s</text>'
             '%s%s%s</g>'
             % (_esc(c), cls, _esc(text), x, y, cw, ch,
                x + 1, y + 10, ch - 20,
-               x + 14, y + (22 if compact else 20), _esc(c),
+               _svg_ico(ico_x, ico_y, ico_r, em_kind),
+               id_x, ico_y + 4, _esc(c),
                "".join(pills_svg), text_svg, rcpt_svg))
         if links:
             node_parts.append(
@@ -2366,30 +2823,33 @@ def _svg_parts(state, links=True, compact=False):
         else:
             node_parts.append(body)
 
-    # Foreground source cards
+    # Foreground source cards with crisp circular status icons
     grade_short = {"live": "LIVE", "walled": "WALLED",
                    "says_otherwise": "CONTRA", "dead": "DEAD"}
-    ref_chars = 30 if compact else 23
+    grade_ico = {"live": "check", "walled": "lock",
+                 "says_otherwise": "x", "dead": "open"}
+    ref_chars = 24 if compact else 20
     for s in state["sources"]:
         sx, sy = spos[s["id"]]
         g = (latest_grade(state, s["id"]) or "ungraded").lower()
         gcls = {"live": "live", "walled": "walled",
                 "says_otherwise": "so"}.get(g, "dead")
         glabel = grade_short.get(g, "UNGR")
+        s_ico = grade_ico.get(g, "open")
         short_ref = _short_source_ref(s.get("ref", ""), max_chars=ref_chars)
         body = (
             '<g id="mc-%s" class="schip %s"><title>%s [%s]</title>'
-            '<rect class="scard" x="%.0f" y="%.0f" width="%d" height="%d" rx="8"/>'
-            '<circle class="sdot" cx="%.0f" cy="%.0f" r="%.1f"/>'
+            '<rect class="scard" x="%.0f" y="%.0f" width="%d" height="%d" rx="11"/>'
+            '%s'
+            '<text class="sref" x="%.0f" y="%.0f">%s</text>'
             '<text class="sid" x="%.0f" y="%.0f">%s</text>'
-            '<text class="sgr" x="%.0f" y="%.0f" text-anchor="end">%s</text>'
-            '<text class="sref" x="%.0f" y="%.0f">%s</text></g>'
+            '<text class="sgr" x="%.0f" y="%.0f" text-anchor="end">%s</text></g>'
             % (_esc(s["id"]), gcls, _esc(s["ref"]), g.upper(),
                sx, sy, SW, SH,
-               sx + 13, sy + (15 if compact else 14), 4.0 if compact else 3.5,
-               sx + (24 if compact else 22), sy + (19 if compact else 18), _esc(s["id"]),
-               sx + SW - 10, sy + (18 if compact else 17), _esc(glabel),
-               sx + 12, sy + (37 if compact else 35), _esc(short_ref)))
+               _svg_ico(sx + 20, sy + SH / 2.0, 9.0 if compact else 8.0, s_ico),
+               sx + 36, sy + (20 if compact else 19), _esc(short_ref),
+               sx + 36, sy + (36 if compact else 35), _esc(s["id"]),
+               sx + SW - 12, sy + (36 if compact else 35), _esc(glabel)))
         if links:
             node_parts.append(
                 '<a href="#src-%s" class="mapchip" data-id="%s">%s</a>'
@@ -2405,24 +2865,20 @@ def _svg_parts(state, links=True, compact=False):
 
 
 def _svg_map(state):
-    """The in-report argument map: shared parts + worded legend."""
+    """The in-report argument map: shared parts + clean symbol legend."""
     width, height, body = _svg_parts(state, links=True, compact=False)
     if not body:
         return ""
     has_comp = any(n.get("kind") == "computed" for n in state["nodes"])
-    drv_leg = '<span><span class="lg drv"></span>computed from</span>' if has_comp else ""
+    drv_leg = '<span><span class="lg-dot" style="background:var(--drv)"></span>math</span>' if has_comp else ""
     legend = ('<div class="map-legend">'
-              '<span><span class="lg"></span>needs</span>'
-              '<span><span class="lg atk"></span>attacks</span>'
+              '<span><span class="lg-dot" style="background:var(--ok)"></span>verified</span>'
+              '<span><span class="lg-dot" style="background:var(--bad)"></span>broken</span>'
               '%s'
-              '<span><span class="lg grd"></span>grounded in</span>'
-              '<span><span class="lgbox root"></span>hypothesis</span>'
-              '<span><span class="lgbox"></span>live-grounded</span>'
-              '<span><span class="lgbox hole"></span>hole / dead</span>'
-              '<span>hover any card or source to light its full chain</span></div>'
+              '<span><span class="lg-dot" style="background:var(--mid)"></span>counter / walled</span>'
+              '<span class="desk-only">Hover any card to trace its chain</span></div>'
               % drv_leg)
-    return ('<div class="map-hint">Swipe map sideways to inspect &#8594;</div>'
-            '<div class="mapwrap"><svg viewBox="0 0 %d %d" '
+    return ('<div class="mapwrap"><svg viewBox="0 0 %d %d" '
             'style="width:100%%;max-width:%dpx" role="img" aria-label="argument map">'
             '%s</svg></div>%s'
             % (width, height, width, body, legend))
@@ -2701,13 +3157,14 @@ def _replay_controls(n_steps):
             % max(n_steps - 1, 0))
 
 
-def to_replay(state, compact=False):
+def to_replay(state, compact=False, theme=None):
     """Self-contained animated replay of the run: the argument map builds
     itself step by step, narrated from the pipeline order and the trail's
     own notes, on the same engine the report page embeds. Autoplays;
     #step=N / #step=end deep-link; #step=N&frame hides controls (used by
     the gif exporter). Pass compact=True for a 540px mobile-readable
-    portrait layout."""
+    portrait layout, or theme='tavern' for Treasure Tavern chiaroscuro."""
+    th = _resolve_theme(state, theme)
     width, height, body = _svg_parts(state, links=False, compact=compact)
     root = state["nodes"][0] if state["nodes"] else {"text": "(empty)"}
     v = verdict(state)
@@ -2717,15 +3174,19 @@ def to_replay(state, compact=False):
     rmax = (width + 32) if compact else max(width + 64, 640)
     mcls = "rmain compact" if compact else "rmain"
     scls = " class='svg-compact'" if compact else ""
+    v_ico = {"SUPPORTED": "check", "REFUTED": "x"}.get(vclass, "open")
+    extra_css = _TAVERN_CSS if th == "tavern" else ""
+    bcls = " class='theme-tavern'" if th == "tavern" else ""
+    brand = "TREASURE TAVERN · LEDGER" if th == "tavern" else "CLAIMGROUND REPLAY"
     return "\n".join([
         "<!-- claimground replay v%s -->" % VERSION,
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
         "<title>claimground replay: %s</title>" % _esc(root["text"][:60]),
-        "<style>%s%s</style></head><body>" % (_CSS, _REPLAY_EXTRA_CSS),
+        "<style>%s%s%s</style></head><body%s>" % (_CSS, _REPLAY_EXTRA_CSS, extra_css, bcls),
         "<div class='%s' style='max-width:%dpx'>" % (mcls, rmax),
-        "<div class='rhead'><span class='brand'>CLAIMGROUND REPLAY</span>"
-        "<span class='chip %s'>%s</span></div>" % (vclass, _esc(v)),
+        "<div class='rhead'><span class='brand'>%s</span>" % brand
+        + "<span class='chip %s'>%s<span>%s</span></span></div>" % (vclass, _ico(v_ico, 12), _esc(v)),
         "<div class='rtitle'>%s</div>" % _esc(root["text"]),
         "<div id='replayroot'>",
         _replay_controls(len(steps)),
@@ -2835,7 +3296,7 @@ def _capture_frames_chrome(chrome, page_path, n_steps, win_w, win_h, tmp):
     return paths
 
 
-def export_gif(state, out_gif, width_cap=1600, compact=False):
+def export_gif(state, out_gif, width_cap=1600, compact=False, theme=None):
     """Assemble an animated GIF of the replay: one frame per step,
     rendered at the map's natural pixel size (readability guard: frames
     are never scaled down; if a graph ever exceeds the cap, this warns
@@ -2853,6 +3314,7 @@ def export_gif(state, out_gif, width_cap=1600, compact=False):
             from PIL import Image as pil_image
         except ImportError:
             return {"error": "neither ffmpeg nor Pillow (PIL) is available to assemble GIF"}
+    th = _resolve_theme(state, theme)
     width, height, _ = _svg_parts(state, links=False, compact=compact)
     win_w = (width + 32) if compact else max(width + 64, 640)
     warning = None
@@ -2865,7 +3327,7 @@ def export_gif(state, out_gif, width_cap=1600, compact=False):
     tmp = Path(tempfile.mkdtemp(prefix="cg-gif-"))
     try:
         page = tmp / "replay.html"
-        page.write_text(to_replay(state, compact=compact), encoding="utf-8")
+        page.write_text(to_replay(state, compact=compact, theme=th), encoding="utf-8")
         step_paths = _capture_frames_playwright(page, len(steps), win_w, win_h, tmp)
         capture_mode = "playwright"
         if step_paths is None:
@@ -2930,27 +3392,38 @@ def export_gif(state, out_gif, width_cap=1600, compact=False):
         shutil.rmtree(tmp, ignore_errors=True)
     out = {"written": out_gif, "frames": n, "size_kb": round(size / 1024),
            "encoder": encoder, "capture": capture_mode,
-           "layout": "mobile" if compact else "desktop"}
+           "layout": "mobile" if compact else "desktop", "theme": th}
     if warning:
         out["warning"] = warning
     return out
 
 
-def map_svg_standalone(state, compact=False):
-    """Print-ready standalone map: light palette, no anchors, legend as
-    an in-SVG text row. Drops into a document or slide as-is."""
+def map_svg_standalone(state, compact=False, theme=None):
+    """Print-ready standalone map: light palette (or theme='tavern'), no anchors,
+    legend as an in-SVG text row. Drops into a document or slide as-is."""
+    th = _resolve_theme(state, theme)
     width, height, body = _svg_parts(state, links=False, compact=compact)
     if not body:
         return ""
     scls = ' class="svg-compact"' if compact else ''
-    legend = ('<text x="12" y="%d" class="maplegend">solid: needs / '
-              'dashed: attacks / dotted: grounded in / chips: sources / '
-              'labels: ATTACK, LINCHPIN, HOLE, DEAD</text>' % (height + 16))
+    legend = ('<text x="12" y="%d" class="maplegend">arrows: needs / '
+              'purple: math / amber: counter / red: broken / chips: sources</text>'
+              % (height + 16))
+    if th == "tavern":
+        css = (_TAVERN_VARS + _SVG_CSS
+               + "\nsvg .ico-fg { stroke:#0b0d17; } svg .ico-fill { fill:#0b0d17; }"
+               + "\nsvg .n-dead .ico-fg, svg .n-hole .ico-fg, svg .schip.so .ico-fg { stroke:#fff; }"
+               + "\nsvg .pill-ok .pill-tx, svg .pill-linch .pill-tx { fill:#0b0d17; }"
+               + "\nsvg .maplegend { fill:var(--muted); font-family:var(--mono); font-size:10px; }\n")
+        bg = "#0b0d17"
+    else:
+        css = _MAP_LIGHT_CSS
+        bg = "#f8fafc"
     return ('<svg xmlns="http://www.w3.org/2000/svg"%s viewBox="0 0 %d %d" '
-            'font-family="ui-monospace,Menlo,Consolas,monospace">'
+            'font-family="Inter,-apple-system,sans-serif">'
             '<style>%s</style><rect width="100%%" height="100%%" '
-            'fill="#faf8f3"/>%s%s</svg>'
-            % (scls, width, height + 30, _MAP_LIGHT_CSS, body, legend))
+            'fill="%s"/>%s%s</svg>'
+            % (scls, width, height + 30, css, bg, body, legend))
 
 
 def to_argdown(state):
@@ -3017,7 +3490,8 @@ def to_argdown(state):
     return "\n".join(lines) + "\n"
 
 
-def render(state, out_path, cache_dir=None):
+def render(state, out_path, cache_dir=None, theme=None):
+    th = _resolve_theme(state, theme)
     v = verdict(state)
     vclass = v.split("(")[0]
     close_res = try_close(state)
@@ -3037,7 +3511,7 @@ def render(state, out_path, cache_dir=None):
 
     rsteps = _replay_steps(state)
 
-    # --- stats strip ---
+    # --- stats & concise hero summary ---
     leaves_all = [n["id"] for n in state["nodes"]
                   if not need_children(state, n["id"])]
     live_leaves = [c for c in leaves_all if _live_grounded(state, c)]
@@ -3062,9 +3536,43 @@ def render(state, out_path, cache_dir=None):
              ("%d (%.1f/leaf)" % (jstats["total"], jstats["per_leaf"]),
               "judgments")]
     stats_html = '<div class="stats">%s</div>' % "".join(
-        "<div class='stat'><b>%s</b><span>%s</span></div>" % (_esc(v), _esc(l))
-        for v, l in stats)
-    stats_txt = "; ".join("%s %s" % (v, l) for v, l in stats)
+        "<div class='stat'><b>%s</b><span>%s</span></div>" % (_esc(val), _esc(lbl))
+        for val, lbl in stats)
+    stats_txt = "; ".join("%s %s" % (val, lbl) for val, lbl in stats)
+
+    # Hero icon + compact 1-line summary + scannable pills
+    v_ico = {"SUPPORTED": "check", "REFUTED": "x"}.get(vclass, "open")
+    if vclass == "SUPPORTED":
+        v_short = "%d/%d verified" % (len(live_leaves), len(leaves_all))
+        if att_edges:
+            v_short += " · %d counter%s handled" % (
+                obj_answered, "" if obj_answered == 1 else "s")
+    elif vclass == "REFUTED":
+        v_short = "Stopped before writing · %s" % (
+            close_res[2] if close_res[0] == "BROKEN" else "claim failed")
+    else:
+        n_float = len(close_res[1]) if close_res[0] == "OPEN" else 0
+        v_short = ("%d open premise%s remaining" % (n_float, "" if n_float == 1 else "s")
+                   if n_float else "Burden of proof not yet settled")
+
+    hero_pills = []
+    if vclass == "REFUTED":
+        hero_pills.append('<span class="hpill bad">%s broken at %s</span>'
+                          % (_ico("x", 12), _esc(close_res[1] if close_res[0] == "BROKEN" else "?")))
+        if live_leaves:
+            hero_pills.append('<span class="hpill ok">%s %d verified</span>'
+                              % (_ico("check", 12), len(live_leaves)))
+    else:
+        if gcounts.get("WALLED", 0):
+            hero_pills.append('<span class="hpill mid">%s %d walled</span>'
+                              % (_ico("lock", 12), gcounts["WALLED"]))
+        if vclass != "SUPPORTED" and len(state["holes"]):
+            hero_pills.append('<span class="hpill bad">%s %d hole%s</span>'
+                              % (_ico("x", 12), len(state["holes"]),
+                                 "" if len(state["holes"]) == 1 else "s"))
+        hero_pills.append('<span class="hpill">%d source%s · %s</span>'
+                          % (len(state["sources"]),
+                             "" if len(state["sources"]) == 1 else "s", _esc(stamp)))
 
     # --- passages ---
     passages_html, passages_txt, ptas = [], [], []
@@ -3075,7 +3583,6 @@ def render(state, out_path, cache_dir=None):
         cls = sp["label"].replace(" ", "-") if sp["label"] in ("objection", "linchpin") else ""
         paras = "".join("<p>%s</p>" % _esc(p)
                         for p in re.split(r"\n\s*\n", text) if p.strip())
-        # custody: every passage carries its receipts inline
         rec_html, rec_txt = [], []
         for cid in sp["claims"]:
             if is_computed(state, cid):
@@ -3110,11 +3617,14 @@ def render(state, out_path, cache_dir=None):
                                     "&larr; HOLE: %s"
                                     % (_esc(cid), _esc(cid), _esc(h["why"])))
                     rec_txt.append("  %s <- HOLE: %s" % (cid, h["why"]))
-        receipts = ('<div class="receipts">%s</div>' % "<br>".join(rec_html)
-                    if rec_html else "")
-        head = "%s · %s · %s" % (sp["id"], sp["label"], status)
+        receipts = (
+            '<details class="rcpt-drawer"><summary>%s Receipts (%d)</summary>'
+            '<div class="receipts">%s</div></details>'
+            % (_ico("chev", 12), len(rec_html), "<br>".join(rec_html))
+            if rec_html else "")
+        head = "%s · %s" % (sp["label"], status)
         pta_id = "pt-%s" % sp["id"]
-        ptas.append((pta_id, "\n".join(["[%s]" % head, text]
+        ptas.append((pta_id, "\n".join(["[%s · %s]" % (sp["id"], head), text]
                                        + (["receipts:"] + rec_txt
                                           if rec_txt else []))))
         passages_html.append(
@@ -3122,17 +3632,16 @@ def render(state, out_path, cache_dir=None):
             '<button class="pcopy" data-target="%s">copy</button>'
             '<h3>%s</h3>%s%s</article>'
             % (cls, _esc(sp["id"]), pta_id, _esc(head), paras, receipts))
-        passages_txt += ["[%s]" % head, text]
+        passages_txt += ["[%s · %s]" % (sp["id"], head), text]
         if rec_txt:
             passages_txt += ["receipts:"] + rec_txt
         passages_txt.append("")
     if not passages_html:
-        note = "No prose. The run ended in phase 1, before composition."
-        passages_html = ["<p>%s</p>" % note]
+        note = "No prose written. The run ended in phase 1."
         passages_txt = [note, ""]
 
-    # --- objections ---
-    obj_html, obj_txt = [], []
+    # --- objections (for plain text export; shown visually in proof flow) ---
+    obj_txt = []
     for e in state["edges"]:
         if e["kind"] != "attack":
             continue
@@ -3141,27 +3650,21 @@ def render(state, out_path, cache_dir=None):
         fg_t = fully_grounded(state, target)
         status = ("STANDS, unanswered" if fg_a and not fg_t else
                   "grounded and answered" if fg_a else "not yet grounded")
-        obj_html.append("<li><a class='cid' href='#claim-%s'>%s</a> %s "
-                        "<span class='badge %s'>%s</span> "
-                        "(against <a href='#claim-%s'>%s</a>)</li>"
-                        % (_esc(attacker), _esc(attacker),
-                           _esc(node(state, attacker)["text"]),
-                           "so" if "STANDS" in status else "live", _esc(status),
-                           _esc(target), _esc(target)))
         obj_txt.append("- %s %s [%s] (against %s)"
                        % (attacker, node(state, attacker)["text"], status, target))
-    if not obj_html:
-        obj_html = ["<li>No objections were registered. That is itself a finding: "
-                    "the strongest case against was never written down.</li>"]
+    if not obj_txt:
         obj_txt = ["(none registered)"]
 
-    # --- sources ---
+    # --- sources (clean icon-led cards on mobile, minimal table on desktop) ---
+    src_ico_map = {"LIVE": ("ok", "check"), "WALLED": ("mid", "lock"),
+                   "SAYS_OTHERWISE": ("bad", "x")}
     src_rows, src_txt = [], []
     for s in state["sources"]:
         g = latest_grade(state, s["id"]) or "ungraded"
-        ref = ('<a href="%s">%s</a>' % (_esc(s["url"]), _esc(s["ref"]))
-               if s.get("url") else _esc(s["ref"]))
+        ref = ('<a class="src-title" href="%s">%s</a>' % (_esc(s["url"]), _esc(s["ref"]))
+               if s.get("url") else '<span class="src-title">%s</span>' % _esc(s["ref"]))
         atts_html, atts_txt = [], []
+        has_verified, has_drift = False, False
         for e in state["edges"]:
             if e.get("kind") == "ground" and e.get("source") == s["id"]:
                 cg = latest_grade(state, s["id"], e["claim"]) or "ungraded"
@@ -3175,9 +3678,11 @@ def render(state, out_path, cache_dir=None):
                 vc = vcheck_map.get((s["id"], e["claim"]))
                 if vc and e.get("quote"):
                     if vc["ok"]:
+                        has_verified = True
                         vbadge = " <span class='badge live' title='Quote verified in cached bytes (%s)'>bytes verified</span>" % _esc(vc.get("file", ""))
                         vtxt = " [bytes verified]"
                     elif vc["status"] == "DRIFTED":
+                        has_drift = True
                         vbadge = " <span class='badge so' title='Segment not found verbatim in cached bytes'>quote drift</span>"
                         vtxt = " [quote drift]"
                 atts_html.append("<a href='#claim-%s'>%s</a> @ %s%s%s%s"
@@ -3187,21 +3692,43 @@ def render(state, out_path, cache_dir=None):
                                 % (e["claim"], e["locator"], ctxt, vtxt,
                                    (' :: "%s"' % e["quote"]) if e.get("quote") else ""))
         cls = _BADGE_CLS.get(g, "dead")
+        st_tone, st_ico = src_ico_map.get(g, ("open", "open"))
         grec = latest_grade_rec(state, s["id"])
-        gcell = "<span class='badge %s'>%s</span>" % (cls, _esc(g))
-        if grec.get("date"):
-            gcell += "<span class='gdate'>graded %s</span>" % _esc(grec["date"])
-        if grec.get("note"):
-            gcell += "<span class='gdate'>%s</span>" % _esc(grec["note"])
         cinfo = vcache["sources"].get(s["id"]) if vcache else None
+
+        # Concise summary pills + tap-to-expand metadata/quotes
+        gcell = "<span class='badge %s'>%s</span>" % (cls, _esc(g))
+        if has_verified:
+            gcell += " <span class='badge live'>bytes verified</span>"
+        elif has_drift:
+            gcell += " <span class='badge so'>quote drift</span>"
+        meta_bits = []
+        if grec.get("date"):
+            meta_bits.append("graded %s" % grec["date"])
+        if grec.get("note"):
+            meta_bits.append(grec["note"])
         if cinfo:
             dom_tag = " + DOM" if cinfo.get("dom_file") else ""
-            gcell += "<span class='gdate'>cached · sha256:%s%s</span>" % (
-                _esc(cinfo["sha256"]), _esc(dom_tag))
-        src_rows.append("<tr id='src-%s'><td class='mono'>%s</td><td>%s</td>"
-                        "<td>%s</td><td>%s</td></tr>"
-                        % (_esc(s["id"]), _esc(s["id"]), ref, gcell,
-                           "<br>".join(atts_html) or "not attached"))
+            meta_bits.append("cached · sha256:%s%s" % (cinfo["sha256"], dom_tag))
+        meta_html = "".join("<span class='gdate'>%s</span>" % _esc(m) for m in meta_bits)
+        att_body = "<br>".join(atts_html) if atts_html else "not attached"
+        if atts_html or meta_html:
+            sum_lbl = ("%d quote%s &amp; receipt" % (len(atts_html), "" if len(atts_html) == 1 else "s")
+                       if atts_html else "Archive details")
+            att_cell = (
+                '<details class="src-drawer"><summary>%s %s</summary>'
+                '<div class="src-att">%s%s</div></details>'
+                % (_ico("chev", 12), sum_lbl, att_body, meta_html))
+        else:
+            att_cell = "<span class='meta'>not attached</span>"
+        row_cls = " class='row-walled'" if g == "WALLED" else ""
+        src_rows.append(
+            "<tr id='src-%s'%s><td class='mono col-id'>%s</td>"
+            "<td><div class='src-head'><span class='c-ico %s'>%s</span>%s</div></td>"
+            "<td>%s</td><td class='col-att'>%s</td></tr>"
+            % (_esc(s["id"]), row_cls, _esc(s["id"]),
+               st_tone, _ico(st_ico, 13), ref, gcell, att_cell))
+
         gtxt = g + ((", graded " + grec["date"]) if grec.get("date") else "")
         if grec.get("note"):
             gtxt += "; " + grec["note"]
@@ -3232,7 +3759,7 @@ def render(state, out_path, cache_dir=None):
             detail.append("computed from %s: %s%s"
                           % (", ".join(computed_inputs(state, cid)),
                              deriv.get("formula", ""), ev))
-        ledger_html = ('<div class="ledger"><strong>Dead claim:</strong> '
+        ledger_html = ('<div class="ledger"><strong>Failed claim:</strong> '
                        '<a class="cid" href="#claim-%s">%s</a> %s'
                        '<br><strong>Cause:</strong> %s'
                        % (_esc(cid), _esc(cid),
@@ -3251,7 +3778,7 @@ def render(state, out_path, cache_dir=None):
                           if kv[0] != "event")))
         for t in state["trail"])
 
-    # --- verdict sentence ---
+    # --- verdict sentence (plain text export) ---
     vmap = {"SUPPORTED": "The graph closed: every claim is grounded in a live "
                          "source at a named locator, the objections are grounded "
                          "and answered, and the linchpin holds.",
@@ -3263,8 +3790,7 @@ def render(state, out_path, cache_dir=None):
     if close_res[0] == "OPEN" and close_res[1]:
         vsent += " Still floating: %s." % ", ".join(close_res[1])
 
-    tree_html = ("<ul class='tree'>%s</ul>" % _tree_html(state, root["id"])
-                 if state["nodes"] else "")
+    flow_html = _proof_flow_html(state, close_res, vcheck_map=vcheck_map)
     tree_txt = "\n".join(_tree_text(state, root["id"])) if state["nodes"] else ""
 
     # --- plain text version (the copy target) ---
@@ -3285,46 +3811,60 @@ def render(state, out_path, cache_dir=None):
         "to a source at a named locator or is flagged as a hole. "
         "github.com/ctavolazzi/claimground"])
 
+    work_sec = (
+        "<section id='sec-work'><h2>Verified prose</h2>%s</section>"
+        % "".join(passages_html) if passages_html else "")
+
+    extra_css = _TAVERN_CSS if th == "tavern" else ""
+    bcls = " class='theme-tavern'" if th == "tavern" else ""
+    brand = "TREASURE TAVERN" if th == "tavern" else "CLAIMGROUND"
+    page_title = ("Treasure Tavern Ledger: %s" if th == "tavern" else "claimground: %s") % _esc(title[:70])
     page = "\n".join([
         "<!-- claimground report v%s -->" % VERSION,
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
-        "<title>claimground: %s</title>" % _esc(title[:70]),
-        "<style>%s</style></head><body>" % _CSS,
-        "<header class='top'><div class='brand'>CLAIMGROUND</div>",
-        "<div class='chip %s'>%s</div>" % (vclass, _esc(v)),
+        "<title>%s</title>" % page_title,
+        "<style>%s%s</style></head><body%s>" % (_CSS, extra_css, bcls),
+        "<header class='top'><div class='brand'>%s</div>" % brand,
+        "<div class='chip %s'>%s<span>%s</span></div>" % (vclass, _ico(v_ico, 12), _esc(v)),
         "<nav class='toc'><a href='#sec-verdict'>verdict</a>"
-        "<a href='#sec-work'>work</a><a href='#sec-argument'>argument</a>"
-        "<a href='#sec-objections'>objections</a>"
-        "<a href='#sec-sources'>sources</a><a href='#sec-trail'>trail</a></nav>",
-        "<button id='copybtn' data-label='copy text'>copy text</button></header>",
+        "<a href='#sec-flow'>proof</a><a href='#sec-argument'>diagram</a>"
+        + ("<a href='#sec-work'>prose</a>" if passages_html else "")
+        + "<a href='#sec-sources'>sources</a><a href='#sec-trail'>trail</a></nav>",
+        "<button id='copybtn' data-label='Copy'>Copy</button></header>",
         "<main>",
-        "<section><p class='meta'>hypothesis</p><h1>%s</h1>" % _esc(root["text"]),
-        "<p class='meta'>%s · %d claims · %d sources · %d trail events</p></section>"
-        % (stamp, len(state["nodes"]), len(state["sources"]), len(state["trail"])),
-        "<section id='sec-verdict'><h2>Verdict</h2>"
-        "<div class='verdict-card %s'><p class='verdict-line'>%s</p>"
-        "<p>%s</p>%s"
-        "<a class='rwatch-link' href='#sec-argument' id='rwatch'>&#9654; "
-        "watch how the run got here (replay)</a></div>%s</section>"
-        % (vclass, _esc(v), _esc(vsent), ledger_html, stats_html),
-        "<section id='sec-work'><h2>The work</h2>%s</section>"
-        % "".join(passages_html),
-        "<section id='sec-argument'><h2>The argument</h2>"
+        "<section id='sec-verdict'>"
+        "<div class='verdict-card %s' id='claim-%s'>"
+        "<div class='v-head'>"
+        "<div class='v-emblem %s'>%s</div>"
+        "<div><p class='verdict-line'>%s</p><p class='v-why'>%s</p></div>"
+        "</div>"
+        "<h1 class='hero-claim'>%s</h1>"
+        "<div class='hero-bar'><div class='hero-pills'>%s</div>"
+        "<a class='rwatch-link' href='#sec-argument' id='rwatch'>%s Replay</a>"
+        "</div></div></section>"
+        % (vclass, _esc(root["id"]), vclass, _ico(v_ico, 22),
+           _esc(v), _esc(v_short), _esc(root["text"]),
+           "".join(hero_pills), _ico("play", 12)),
+        "<section id='sec-flow'>%s</section>" % flow_html,
+        "<section id='sec-argument'><h2>Diagram &amp; Replay</h2>"
         "<div id='replayroot'>%s<div class='capbar' id='capbar'></div>"
-        "%s<div id='rlog'></div></div>%s</section>"
-        % (_replay_controls(len(rsteps)), _svg_map(state), tree_html),
-        "<section id='sec-objections'><h2>Objections</h2><ul class='tree'>%s</ul>"
-        "</section>" % "".join(obj_html),
-        "<section id='sec-sources'><h2>Sources</h2><table><thead><tr><th>id</th>"
-        "<th>source</th><th>grade</th><th>attached to</th></tr></thead>"
+        "%s<div id='rlog'></div></div></section>"
+        % (_replay_controls(len(rsteps)), _svg_map(state)),
+        work_sec,
+        "<section id='sec-sources'><h2>Sources</h2>"
+        "<table class='sources'><thead><tr><th>id</th>"
+        "<th>source</th><th>status</th><th>receipts</th></tr></thead>"
         "<tbody>%s</tbody></table></section>" % "".join(src_rows),
+        "<details class='audit-drawer'><summary>"
+        "<span>Audit metrics · %d judgments (%.1f/leaf)</span>"
+        "<span class='chev'>%s</span></summary>%s</details>"
+        % (jstats["total"], jstats["per_leaf"], _ico("chev", 14), stats_html),
         "<details id='sec-trail'><summary>Trail (%d events)</summary>"
         "<div class='trailbox'>%s</div></details>"
         % (len(trail_lines), trail_html),
-        "<footer>claim graph first, prose second. The verdict was settled by "
-        "the graph before any prose existed; the prose answers to it. "
-        "Generated by <a href='https://github.com/ctavolazzi/claimground'>"
+        "<footer>claim graph first, prose second. Generated by "
+        "<a href='https://github.com/ctavolazzi/claimground'>"
         "claimground</a> v%s.</footer>" % VERSION,
         "</main>",
         "<textarea id='copytext' readonly>%s</textarea>" % _esc(txt),
@@ -3490,14 +4030,15 @@ def main(argv):
         _out({"verdict": verdict(state), "judgments": judgment_stats(state)})
     elif cmd == "render":
         cdir, rem = _pop_flag_val(rest, "--cache-dir", None)
+        theme, rem = _pop_flag_val(rem, "--theme", None)
         if not rem:
-            _out({"error": "usage: render state.json <out.html> [--cache-dir dir]"})
+            _out({"error": "usage: render state.json <out.html> [--cache-dir dir] [--theme tavern]"})
             return 1
         auto_cache = Path(path).parent / "cache"
         use_cache = cdir or (str(auto_cache) if auto_cache.exists() else None)
-        out = render(state, rem[0], cache_dir=use_cache)
+        out = render(state, rem[0], cache_dir=use_cache, theme=theme)
         _out({"written": str(out), "verdict": verdict(state),
-              "cache_verified": bool(use_cache)})
+              "cache_verified": bool(use_cache), "theme": _resolve_theme(state, theme)})
     elif cmd == "argdown":
         if not rest:
             _out({"error": "usage: argdown state.json <out.argdown>"})
@@ -3506,35 +4047,40 @@ def main(argv):
         _out({"written": rest[0], "note": "export only; '+' means support "
               "in Argdown but necessary-condition in claimground"})
     elif cmd == "map":
-        compact = "--mobile" in rest
-        pos = [a for a in rest if a != "--mobile"]
+        theme, rem = _pop_flag_val(rest, "--theme", None)
+        compact = "--mobile" in rem
+        pos = [a for a in rem if a != "--mobile"]
         if not pos:
-            _out({"error": "usage: map state.json <out.svg> [--mobile]"})
+            _out({"error": "usage: map state.json <out.svg> [--mobile] [--theme tavern]"})
             return 1
-        Path(pos[0]).write_text(map_svg_standalone(state, compact=compact), encoding="utf-8")
+        Path(pos[0]).write_text(map_svg_standalone(state, compact=compact, theme=theme), encoding="utf-8")
         _out({"written": pos[0], "layout": "mobile" if compact else "desktop",
-              "note": "standalone light-palette SVG, print-ready"})
+              "theme": _resolve_theme(state, theme),
+              "note": "standalone SVG, print-ready"})
     elif cmd == "replay":
-        compact = "--mobile" in rest
-        pos = [a for a in rest if a != "--mobile"]
+        theme, rem = _pop_flag_val(rest, "--theme", None)
+        compact = "--mobile" in rem
+        pos = [a for a in rem if a != "--mobile"]
         if not pos:
-            _out({"error": "usage: replay state.json <out.html> [--mobile]"})
+            _out({"error": "usage: replay state.json <out.html> [--mobile] [--theme tavern]"})
             return 1
-        Path(pos[0]).write_text(to_replay(state, compact=compact), encoding="utf-8")
+        Path(pos[0]).write_text(to_replay(state, compact=compact, theme=theme), encoding="utf-8")
         _out({"written": pos[0], "layout": "mobile" if compact else "desktop",
+              "theme": _resolve_theme(state, theme),
               "note": "animated run replay; open in a browser, or deep-link #step=N / #step=end"})
     elif cmd == "gif":
-        compact = "--mobile" in rest
-        pos = [a for a in rest if a != "--mobile"]
+        theme, rem = _pop_flag_val(rest, "--theme", None)
+        compact = "--mobile" in rem
+        pos = [a for a in rem if a != "--mobile"]
         if not pos:
-            _out({"error": "usage: gif state.json <out.gif> [width_cap] [--mobile]"})
+            _out({"error": "usage: gif state.json <out.gif> [width_cap] [--mobile] [--theme tavern]"})
             return 1
         try:
             cap = int(pos[1]) if len(pos) > 1 else 1600
         except ValueError:
             _out({"error": "width_cap must be an integer"})
             return 1
-        res = export_gif(state, pos[0], cap, compact=compact)
+        res = export_gif(state, pos[0], cap, compact=compact, theme=theme)
         _out(res)
         return 1 if "error" in res else 0
     else:
