@@ -197,13 +197,44 @@ class TestBrowserReportAndReplay(unittest.TestCase):
             self.assertTrue(lit["mdVisible"])
             page.close()
 
+    def test_mobile_viewport_report_layout(self):
+        state = cg._load(ROBOT_STATE)
+        with tempfile.TemporaryDirectory() as td:
+            report_path = Path(td) / "report.html"
+            cg.render(state, report_path)
+
+            page = self._browser.new_page(viewport={"width": 390, "height": 844})
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(report_path.as_uri(), wait_until="load")
+            self.assertEqual(errors, [])
+
+            metrics = page.evaluate("""() => {
+                const hdr = document.querySelector('header.top').getBoundingClientRect();
+                const vc = document.querySelector('.verdict-card').getBoundingClientRect();
+                const badges = Array.from(document.querySelectorAll('.badge'))
+                    .map(el => el.getBoundingClientRect().right);
+                return {
+                    headerHeight: hdr.height,
+                    verdictBottom: vc.bottom,
+                    maxBadgeRight: Math.max(...badges, 0),
+                    scrollWidth: document.documentElement.scrollWidth,
+                };
+            }""")
+            # Compact 1-row sticky header, verdict visible above the fold, zero badge clipping
+            self.assertLessEqual(metrics["headerHeight"], 64)
+            self.assertLessEqual(metrics["verdictBottom"], 844)
+            self.assertLessEqual(metrics["maxBadgeRight"], 390)
+            self.assertLessEqual(metrics["scrollWidth"], 390)
+            page.close()
+
 
 class TestGifExport(unittest.TestCase):
 
     def test_export_gif_on_minimal_state(self):
         chrome = cg._find_chrome()
-        if not chrome:
-            self.skipTest("Chrome/Chromium not installed")
+        if not chrome and not HAS_PLAYWRIGHT:
+            self.skipTest("Chrome/Chromium or Playwright not installed")
         state = {
             "nodes": [
                 {"id": "c1", "text": "Widget A costs less than widget B"},
@@ -233,6 +264,17 @@ class TestGifExport(unittest.TestCase):
             header = out_gif.read_bytes()[:6]
             self.assertIn(header, (b"GIF87a", b"GIF89a"))
             self.assertGreater(res["frames"], 0)
+            self.assertEqual(res["layout"], "desktop")
+
+            out_mob = Path(td) / "replay_mobile.gif"
+            mob_html = cg.to_replay(state, compact=True)
+            self.assertIn("svg-compact", mob_html)
+            self.assertIn("card-rcpt", mob_html)
+            res_mob = cg.export_gif(state, str(out_mob), compact=True)
+            self.assertNotIn("error", res_mob, res_mob)
+            self.assertTrue(out_mob.exists())
+            self.assertEqual(res_mob["layout"], "mobile")
+            self.assertIn(out_mob.read_bytes()[:6], (b"GIF87a", b"GIF89a"))
 
 
 if __name__ == "__main__":

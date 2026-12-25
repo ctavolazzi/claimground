@@ -17,9 +17,9 @@ The CLI operates on a state.json file:
     python3 claimground_lib.py verdict   state.json
     python3 claimground_lib.py render    state.json <out.html>
     python3 claimground_lib.py argdown   state.json <out.argdown>
-    python3 claimground_lib.py map       state.json <out.svg>
-    python3 claimground_lib.py replay    state.json <out.html>
-    python3 claimground_lib.py gif       state.json <out.gif> [width_cap]
+    python3 claimground_lib.py map       state.json <out.svg> [--mobile]
+    python3 claimground_lib.py replay    state.json <out.html> [--mobile]
+    python3 claimground_lib.py gif       state.json <out.gif> [width_cap] [--mobile]
 
 The check runs five layers, each owning a failure mode the others cannot
 catch: 1 bytes (word band, banned strings, pointers), 2 extraction (which
@@ -844,7 +844,7 @@ header.top { position:sticky; top:0; display:flex; align-items:center;
   background:color-mix(in srgb, var(--paper) 92%, transparent);
   backdrop-filter:blur(10px); border-bottom:1px solid var(--line); z-index:10; }
 .brand { font-family:var(--mono); font-weight:800; letter-spacing:.14em;
-  font-size:12.5px; color:var(--ink); }
+  font-size:12.5px; color:var(--ink); flex-shrink:0; }
 nav.toc { display:flex; gap:14px; flex-wrap:wrap; font:600 11px var(--mono); }
 nav.toc a { color:var(--muted); text-decoration:none;
   text-transform:uppercase; letter-spacing:.07em; padding:2px 0; }
@@ -857,20 +857,21 @@ nav.toc a:hover { color:var(--accent); }
 #copybtn { margin-left:auto; font:600 12.5px var(--sans); padding:6px 14px;
   border:1.5px solid var(--line); background:var(--card); color:var(--ink);
   border-radius:8px; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,.04);
-  transition:border-color .15s, color .15s; }
+  transition:border-color .15s, color .15s; flex-shrink:0; }
 #copybtn:hover { border-color:var(--accent); color:var(--accent); }
 main { max-width:78ch; margin:0 auto; padding:34px 22px 88px; }
 h1 { font-size:29px; line-height:1.22; letter-spacing:-.02em;
   margin:8px 0 8px; font-weight:750; }
 h2 { font-size:12px; font-family:var(--mono); font-weight:700;
   letter-spacing:.12em; text-transform:uppercase; color:var(--muted);
-  border-bottom:1px solid var(--line); padding-bottom:6px; margin:42px 0 16px; }
+  border-bottom:1px solid var(--line); padding-bottom:6px; margin:38px 0 16px; }
+#sec-verdict h2 { margin-top:20px; }
 h3 { font-size:12.5px; font-family:var(--mono); color:var(--muted);
   letter-spacing:.04em; margin:0 0 8px; }
-.meta { color:var(--muted); font-size:12.5px; font-family:var(--mono); }
+.meta { color:var(--muted); font-size:12.5px; font-family:var(--mono);
+  margin:4px 0; }
 .stats { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr));
-  gap:10px; margin:20px 0 0; }
-@media (max-width: 560px) { .stats { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+  gap:10px; margin:16px 0 0; }
 .stat { background:var(--card); border:1px solid var(--line);
   border-radius:10px; padding:10px 14px; box-shadow:var(--shadow); }
 .stat b { display:block; font:700 14px var(--mono); color:var(--ink); }
@@ -885,11 +886,12 @@ h3 { font-size:12.5px; font-family:var(--mono); color:var(--muted);
   background:linear-gradient(90deg, var(--bad-soft), var(--card) 38%); }
 .verdict-card.UNDECIDED { border-left-color:var(--mid);
   background:linear-gradient(90deg, var(--mid-soft), var(--card) 38%); }
-.verdict-line { font:700 19px/1.3 var(--mono); margin:0 0 6px; }
+.verdict-line { font:700 19px/1.3 var(--mono); margin:0 0 6px;
+  overflow-wrap:anywhere; }
 .verdict-card p { margin:6px 0; color:var(--ink2); }
 .verdict-card .rwatch-link { display:inline-flex; align-items:center; gap:6px;
   margin-top:8px; font:600 12px var(--mono); text-decoration:none;
-  color:var(--accent); padding:4px 10px; border-radius:6px;
+  color:var(--accent); padding:5px 11px; border-radius:6px;
   background:var(--accent-soft); }
 .verdict-card .rwatch-link:hover { filter:brightness(.94); }
 article.passage { position:relative; background:var(--card);
@@ -904,16 +906,24 @@ article.passage p { margin:8px 0; color:var(--ink); }
 article.passage.objection { border-left-color:var(--mid); }
 article.passage.linchpin { border-left-color:var(--ok); }
 ul.tree { list-style:none; padding-left:0; }
-ul.tree ul { list-style:none; padding-left:22px;
+ul.tree ul { list-style:none; padding-left:20px;
   border-left:1.5px solid var(--line); margin:6px 0 6px 8px; }
 ul.tree li { margin:10px 0; }
-.claim-line { border-radius:6px; padding:2px 4px; }
+.claim-line { border-radius:6px; padding:3px 6px; line-height:1.5; }
+.st-ico { display:inline-block; font-family:var(--mono); font-weight:800;
+  font-size:12px; margin-right:5px; width:14px; text-align:center; }
+.st-live { color:var(--ok); }
+.st-bad { color:var(--bad); }
+.st-drv { color:var(--drv); }
+.st-mid { color:var(--mid); }
+.st-open { color:var(--muted); }
 .badge-row { display:flex; flex-wrap:wrap; gap:5px; margin:5px 0 0 4px; }
 .cid { font-family:var(--mono); font-size:11.5px; font-weight:700;
   color:var(--muted); margin-right:4px; }
-.badge { font-family:var(--mono); font-size:10.5px; font-weight:600;
-  padding:2px 8px; border-radius:5px; border:1px solid var(--line);
-  background:var(--card); white-space:nowrap; }
+.badge { display:inline-block; font-family:var(--mono); font-size:10.5px;
+  font-weight:600; padding:2px 8px; border-radius:5px;
+  border:1px solid var(--line); background:var(--card);
+  white-space:normal; overflow-wrap:anywhere; max-width:100%; line-height:1.35; }
 a.badge { text-decoration:none; }
 a.badge:hover { filter:brightness(.95); }
 .badge-row .badge { margin-left:0; }
@@ -930,7 +940,7 @@ a.badge:hover { filter:brightness(.95); }
   border-color:color-mix(in srgb, var(--drv) 45%, transparent);
   background:var(--drv-soft); }
 .receipts { margin-top:10px; padding-top:9px; border-top:1px dashed var(--line);
-  font:11.5px/1.75 var(--mono); color:var(--muted); }
+  font:11.5px/1.75 var(--mono); color:var(--muted); overflow-wrap:anywhere; }
 .receipts b { color:var(--ink); font-weight:600; }
 .receipts a { color:inherit; text-decoration:none;
   border-bottom:1px dotted var(--muted); }
@@ -938,14 +948,16 @@ a.badge:hover { filter:brightness(.95); }
 .gdate { font:11px var(--mono); color:var(--muted); display:block; margin-top:2px; }
 tr:target td { background:var(--accent-soft); }
 li:target > .claim-line { background:var(--accent-soft); }
-:target { scroll-margin-top:80px; }
-.mapwrap { overflow-x:auto; margin:12px 0 8px; position:relative;
-  left:50%; transform:translateX(-50%); width:min(96vw, 1220px);
-  background:var(--card); border:1px solid var(--line); border-radius:14px;
-  padding:14px 10px 10px; box-shadow:var(--shadow); }
+:target { scroll-margin-top:68px; }
+.map-hint { display:none; font:600 11px var(--mono); color:var(--muted);
+  margin:2px 0 6px; }
+.mapwrap { overflow-x:auto; -webkit-overflow-scrolling:touch;
+  margin:12px 0 8px; position:relative; left:50%; transform:translateX(-50%);
+  width:min(96vw, 1220px); background:var(--card); border:1px solid var(--line);
+  border-radius:14px; padding:14px 10px 10px; box-shadow:var(--shadow); }
 .mapwrap svg { display:block; margin:0 auto; height:auto;
   font-family:var(--sans); }
-.map-legend { display:flex; flex-wrap:wrap; gap:10px 16px; margin:8px 0 22px;
+.map-legend { display:flex; flex-wrap:wrap; gap:8px 14px; margin:8px 0 22px;
   padding:8px 12px; background:var(--surface); border-radius:8px;
   font:11px var(--mono); color:var(--muted); }
 .map-legend span { display:inline-flex; align-items:center; gap:6px; }
@@ -960,6 +972,14 @@ li:target > .claim-line { background:var(--accent-soft); }
 .lgbox.root { border-color:var(--accent); }
 svg .card-bg { fill:var(--card); stroke:var(--line); stroke-width:1.1; }
 svg .card-bar { fill:var(--line); }
+svg .card-div { stroke:var(--line); stroke-width:1; opacity:.75; }
+svg .card-rcpt { transition:opacity .35s ease; }
+svg .card-rcpt-tx { font-family:var(--mono); font-size:10px; font-weight:650;
+  fill:var(--muted); }
+svg .card-rcpt-tx.rf-ok { fill:var(--ok); }
+svg .card-rcpt-tx.rf-bad { fill:var(--bad); font-weight:750; }
+svg .card-rcpt-tx.rf-drv { fill:var(--drv); }
+svg .card-rcpt-tx.rf-mid { fill:var(--mid); }
 svg .n-live .card-bg { stroke:color-mix(in srgb, var(--ok) 45%, var(--line)); }
 svg .n-live .card-bar { fill:var(--ok); }
 svg .n-root .card-bg { stroke:var(--accent); stroke-width:1.6;
@@ -975,11 +995,12 @@ svg .n-linch .card-bg { stroke-width:2; }
 svg .n-hole .card-bg { stroke:var(--bad); stroke-dasharray:5 3;
   fill:color-mix(in srgb, var(--bad) 5%, var(--card)); }
 svg .n-hole .card-bar { fill:var(--bad); }
-svg .n-dead .card-bg { stroke:var(--bad); stroke-width:2.2;
-  fill:color-mix(in srgb, var(--bad) 7%, var(--card)); }
+svg .n-dead .card-bg { stroke:var(--bad); stroke-width:2.4;
+  fill:color-mix(in srgb, var(--bad) 8%, var(--card)); }
 svg .n-dead .card-bar { fill:var(--bad); }
 svg .ctext { fill:var(--ink); font-family:var(--sans); font-size:11.8px;
   font-weight:450; }
+svg .n-root .ctext { font-weight:600; }
 svg .nid { fill:var(--muted); font-family:var(--mono); font-weight:700;
   font-size:11px; }
 svg .pill-bg { fill:var(--surface); }
@@ -993,18 +1014,41 @@ svg .pill-computed .pill-bg { fill:var(--drv-soft); }
 svg .pill-computed .pill-tx { fill:var(--drv); }
 svg .pill-dead .pill-bg, svg .pill-hole .pill-bg { fill:var(--bad-soft); }
 svg .pill-dead .pill-tx, svg .pill-hole .pill-tx { fill:var(--bad); }
+svg.svg-compact .nid { font-size:12.5px; }
+svg.svg-compact .ctext { font-size:13.2px; font-weight:480; }
+svg.svg-compact .n-root .ctext { font-size:14.5px; font-weight:650; }
+svg.svg-compact .pill-tx { font-size:9.5px; }
+svg.svg-compact .card-rcpt-tx { font-size:11px; }
+svg.svg-compact .shelf-lbl { font-size:10.5px; }
+svg.svg-compact .schip .sid { font-size:12px; }
+svg.svg-compact .schip .sgr { font-size:9.5px; }
+svg.svg-compact .schip .sref { font-size:11.6px; }
 svg .e-need { fill:none; stroke:color-mix(in srgb, var(--muted) 45%, var(--line));
   stroke-width:1.6; stroke-linecap:round; }
 svg .e-attack { fill:none; stroke:var(--mid); stroke-width:1.7;
   stroke-dasharray:6 4; stroke-linecap:round; }
-svg .e-derive { fill:none; stroke:var(--drv); stroke-width:1.6;
-  stroke-dasharray:4 3; opacity:.85; stroke-linecap:round; }
-svg .e-ground { fill:none; stroke-width:1.25; stroke-dasharray:2 4;
-  opacity:.42; stroke-linecap:round; }
+svg .e-derive { fill:none; stroke:var(--drv); stroke-width:1.7;
+  stroke-dasharray:4 3; opacity:.88; stroke-linecap:round; }
+svg .e-ground { fill:none; stroke-width:1.2; stroke-dasharray:2 4;
+  opacity:.18; stroke-linecap:round; }
+svg.has-hover .e-ground:not(.dim) { opacity:.85; stroke-width:1.7; }
 svg .g-live { stroke:var(--ok); }
-svg .g-so { stroke:var(--bad); opacity:.85; stroke-width:1.7; }
+svg .g-so { stroke:var(--bad); opacity:.88; stroke-width:1.8; }
 svg .g-mid { stroke:var(--muted); }
-svg .e-dead { stroke:var(--bad); stroke-width:2.4; opacity:1; }
+svg .e-dead { stroke:var(--bad); stroke-width:2.6; opacity:1; }
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .ctext,
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .nid,
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-rcpt,
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bar { opacity:.52; }
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bg { stroke-opacity:.42; }
+svg:has(.e-dead) .e-need:not(.e-dead) { opacity:.35; }
+svg.has-hover .node:not(.dim) .ctext,
+svg.has-hover .node:not(.dim) .nid,
+svg.has-hover .node:not(.dim) .card-rcpt,
+svg.has-hover .node:not(.dim) .card-bar,
+svg.has-hover .e-need:not(.dim) { opacity:1; }
+svg.has-hover .node:not(.dim) .card-bg { stroke-opacity:1; }
+.replaying .node:not(.n-live):not(.n-hole):not(.n-dead):not(.n-eval) .card-rcpt { opacity:0; }
 svg .shelf-line { stroke:var(--line); stroke-width:1; stroke-dasharray:3 3; }
 svg .shelf-lbl { fill:var(--muted); font-family:var(--mono); font-size:9.5px;
   font-weight:700; letter-spacing:.12em; }
@@ -1046,19 +1090,38 @@ g.now { animation:cg-pulse .75s ease-in-out 2; }
 .replaybar button:hover { border-color:var(--accent); color:var(--accent); }
 .replaybar .ractive, #rscrub { display:none; }
 .replaying .replaybar .ractive { display:inline-flex; gap:6px; align-items:center; }
-.replaying #rscrub { display:inline-block; flex:1; min-width:140px;
+.replaying #rscrub { display:inline-block; flex:1; min-width:120px;
   accent-color:var(--accent); }
 #rstep { color:var(--muted); font-size:11px; }
-.capbar { display:none; background:var(--card); border:1px solid var(--line);
+.capbar { display:none; position:relative; overflow:hidden;
+  background:var(--card); border:1px solid var(--line);
   border-left:4px solid var(--accent); border-radius:10px;
-  padding:11px 16px; min-height:52px; font:13px/1.5 var(--sans);
+  padding:10px 15px 13px; min-height:68px; font:13.5px/1.45 var(--sans);
   color:var(--ink); margin:0 0 10px; box-shadow:var(--shadow);
   transition:opacity .2s ease, transform .2s ease; }
+.capbar.cap-bad { border-left-color:var(--bad); }
+.capbar.cap-ok { border-left-color:var(--ok); }
+.capbar.cap-drv { border-left-color:var(--drv); }
+.capbar.cap-mid { border-left-color:var(--mid); }
 .replaying .capbar { display:block; }
 .capbar.capfade { opacity:0; transform:translateY(4px); }
+.cap-head { display:flex; align-items:center; justify-content:space-between;
+  gap:8px; margin-bottom:4px; }
 .capbar .ek { display:inline-block; font:700 10.5px var(--mono);
   letter-spacing:.06em; color:var(--accent); background:var(--accent-soft);
-  padding:2px 8px; border-radius:5px; margin-right:10px; vertical-align:1px; }
+  padding:2px 8px; border-radius:5px; }
+.capbar.cap-bad .ek { color:var(--bad); background:var(--bad-soft); }
+.capbar.cap-ok .ek { color:var(--ok); background:var(--ok-soft); }
+.capbar.cap-drv .ek { color:var(--drv); background:var(--drv-soft); }
+.capbar.cap-mid .ek { color:var(--mid); background:var(--mid-soft); }
+.capbar .ecnt { font:600 11px var(--mono); color:var(--muted); }
+.capbar .ecap { color:var(--ink); overflow-wrap:anywhere; }
+.capbar .cprog { position:absolute; left:0; bottom:0; height:3px;
+  background:var(--accent); transition:width .25s ease; }
+.capbar.cap-bad .cprog { background:var(--bad); }
+.capbar.cap-ok .cprog { background:var(--ok); }
+.capbar.cap-drv .cprog { background:var(--drv); }
+.capbar.cap-mid .cprog { background:var(--mid); }
 #rlog { display:none; font:11.5px/1.9 var(--mono); color:var(--muted);
   max-height:170px; overflow-y:auto; border-top:1px solid var(--line);
   padding-top:8px; margin-top:12px; }
@@ -1073,7 +1136,7 @@ table { border-collapse:collapse; width:100%; font-size:14px;
   overflow:hidden; box-shadow:var(--shadow); }
 th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line);
   vertical-align:top; }
-tr:last-child td { border-bottom:none; }
+tbody tr:last-child td { border-bottom:none; }
 th { font:700 10.5px var(--mono); letter-spacing:.09em; text-transform:uppercase;
   color:var(--muted); background:var(--surface); }
 td.mono, .mono { font-family:var(--mono); font-size:12px; font-weight:600; }
@@ -1094,9 +1157,48 @@ footer { margin-top:52px; color:var(--muted); font-size:12.5px;
   border-top:1px solid var(--line); padding-top:14px; }
 #copytext, .ptext { position:absolute; left:-9999px; top:0; }
 a { color:var(--accent); }
+@media (max-width: 680px) {
+  body { font-size:15px; line-height:1.6; }
+  header.top { flex-wrap:nowrap; padding:9px 14px; gap:8px; }
+  .brand { font-size:11px; letter-spacing:.1em; }
+  nav.toc { display:none; }
+  .chip { font-size:10.5px; padding:3px 9px; max-width:44vw;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #copybtn { padding:5px 10px; font-size:11.5px; white-space:nowrap; }
+  main { padding:16px 14px 64px; }
+  h1 { font-size:21px; line-height:1.25; margin:4px 0 6px; }
+  h2 { margin:26px 0 12px; }
+  #sec-verdict h2 { margin-top:14px; }
+  .verdict-card { padding:14px 14px; }
+  .verdict-line { font-size:16.5px; }
+  .stats { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px;
+    margin:12px 0 0; }
+  .stat { padding:8px 10px; }
+  .stat b { font-size:13px; }
+  article.passage { padding:12px 14px; }
+  .map-hint { display:block; }
+  .mapwrap { position:static; left:auto; transform:none; width:100%;
+    padding:10px 8px; border-radius:10px; }
+  .mapwrap svg:not(.svg-compact) { min-width:620px; }
+  ul.tree ul { padding-left:12px; margin:6px 0 6px 3px; }
+  .claim-line { padding:7px 9px; background:var(--card);
+    border:1px solid var(--line); border-radius:8px; }
+  .badge-row { margin:6px 0 0 0; }
+  .badge { font-size:10.5px; padding:3px 7px; }
+  table, thead, tbody, tr, td { display:block; width:100%; }
+  table { background:transparent; border:none; box-shadow:none; overflow:visible; }
+  thead { display:none; }
+  tbody tr { background:var(--card); border:1px solid var(--line);
+    border-radius:10px; padding:10px 12px; margin-bottom:10px;
+    box-shadow:var(--shadow); }
+  tbody td { border-bottom:none; padding:3px 0; overflow-wrap:anywhere; }
+  tbody td:first-child { font-size:12px; color:var(--muted); }
+  tbody td:nth-child(4) { margin-top:6px; padding-top:6px;
+    border-top:1px dashed var(--line); font-size:13px; }
+}
 @media print {
   header.top { position:static; backdrop-filter:none; }
-  #copybtn, .pcopy, nav.toc { display:none; }
+  #copybtn, .pcopy, nav.toc, .map-hint { display:none; }
   :root { --ink:#1a1613; --paper:#fff; --card:#fff; --surface:#f5f3ee;
     --line:#ccc; --muted:#555; --shadow:none; }
   article.passage, .trailbox, .stat, .ledger, .verdict-card, .mapwrap {
@@ -1113,7 +1215,7 @@ async function copyText(ta, btn, label) {
 }
 const cb = document.getElementById('copybtn');
 if (cb) cb.addEventListener('click', () =>
-  copyText(document.getElementById('copytext'), cb, 'copy page as text'));
+  copyText(document.getElementById('copytext'), cb, cb.dataset.label || 'copy text'));
 document.querySelectorAll('.pcopy').forEach(btn =>
   btn.addEventListener('click', () =>
     copyText(document.getElementById(btn.dataset.target), btn, 'copy')));
@@ -1153,11 +1255,13 @@ if (map) {
     return s;
   }
   function apply(s) {
+    map.classList.add('has-hover');
     items.forEach(el => el.classList.toggle('dim', !s.has(el.dataset.id)));
     edges.forEach(e => e.classList.toggle('dim',
       !(s.has(e.dataset.from) && s.has(e.dataset.to))));
   }
   function clear() {
+    map.classList.remove('has-hover');
     items.forEach(el => el.classList.remove('dim'));
     edges.forEach(e => e.classList.remove('dim'));
   }
@@ -1177,7 +1281,7 @@ if (typeof TIMELINE !== 'undefined' && map && rroot) {
   const rels = Array.from(map.querySelectorAll(
     '[id^="mn-"],[id^="mc-"],[id^="me-"],[id^="mg-"],[id^="md-"]'));
   const RSTRIP = ['live','walled','so','dead','n-live','n-hole','n-dead',
-                  'e-dead','n-linch'];
+                  'e-dead','n-linch','n-eval'];
   const capbar = document.getElementById('capbar');
   const rlog = document.getElementById('rlog');
   const rscrub = document.getElementById('rscrub');
@@ -1187,15 +1291,30 @@ if (typeof TIMELINE !== 'undefined' && map && rroot) {
   let ri = -1, rt = null;
   const escd = s => { const d = document.createElement('div');
     d.textContent = s; return d.innerHTML; };
-  function hud(st) {
+  function capTone(st) {
+    if (st.k === 'BROKEN' || st.k === 'HOLE' || st.k === 'GATE'
+        || (st.k === 'VERDICT' && st.cap.startsWith('REFUTED'))) return 'cap-bad';
+    if (st.k === 'CLOSE' || st.k === 'ACCEPT'
+        || (st.k === 'VERDICT' && st.cap.startsWith('SUPPORTED'))) return 'cap-ok';
+    if (st.k === 'COMPUTE') return 'cap-drv';
+    if (st.k === 'ATTACK' || st.k === 'VERDICT') return 'cap-mid';
+    return '';
+  }
+  function drawCap(st) {
+    const pct = T.length ? Math.round(((ri + 1) / T.length) * 100) : 100;
+    capbar.className = 'capbar ' + capTone(st);
+    capbar.innerHTML =
+      '<div class="cap-head"><span class="ek">' + escd(st.k) + '</span>' +
+      '<span class="ecnt">' + (ri + 1) + ' / ' + T.length + '</span></div>' +
+      '<div class="ecap">' + escd(st.cap) + '</div>' +
+      '<div class="cprog" style="width:' + pct + '%"></div>';
+  }
+  function hud(st, instant) {
     rscrub.value = ri;
     rstep.textContent = (ri + 1) + ' / ' + T.length;
+    if (instant) { drawCap(st); return; }
     capbar.classList.add('capfade');
-    setTimeout(() => {
-      capbar.innerHTML = '<span class="ek">' + st.k + '</span>' +
-        escd(st.cap);
-      capbar.classList.remove('capfade');
-    }, 150);
+    setTimeout(() => { drawCap(st); }, 120);
   }
   function paint(st) {
     st.show.forEach(id => { const el = document.getElementById(id);
@@ -1212,7 +1331,7 @@ if (typeof TIMELINE !== 'undefined' && map && rroot) {
   function forward() {
     if (ri >= T.length - 1) return false;
     ri++;
-    paint(T[ri]); focusNow(T[ri]); hud(T[ri]);
+    paint(T[ri]); focusNow(T[ri]); hud(T[ri], false);
     rlog.scrollTo({ top: rlog.scrollHeight, behavior: 'smooth' });
     return true;
   }
@@ -1224,7 +1343,7 @@ if (typeof TIMELINE !== 'undefined' && map && rroot) {
     rlog.innerHTML = '';
     ri = -1;
     for (let s = 0; s <= n; s++) { ri = s; paint(T[s]); }
-    if (n >= 0) { focusNow(T[n]); hud(T[n]); }
+    if (n >= 0) { focusNow(T[n]); hud(T[n], true); }
     map.getBoundingClientRect();
     map.classList.remove('noanim');
     rlog.scrollTop = rlog.scrollHeight;
@@ -1328,6 +1447,33 @@ def _grade_badges(state, cid):
     return "".join(out)
 
 
+def _tree_status_icon(state, cid, is_attack=False):
+    holed = {h["claim"] for h in state["holes"]}
+    if cid in holed or _contradicted(state, cid):
+        return '<span class="st-ico st-bad" title="broken / hole">&#10005;</span>'
+    if is_computed(state, cid):
+        has_expr, val, err = computed_eval(state, cid)
+        if has_expr and (err is not None or val is False):
+            return '<span class="st-ico st-bad" title="derivation false">&#10005;</span>'
+        if _live_grounded(state, cid):
+            return '<span class="st-ico st-live" title="computed &amp; live">=</span>'
+        return '<span class="st-ico st-drv" title="computed">=</span>'
+    if is_attack:
+        if _live_grounded(state, cid):
+            return '<span class="st-ico st-mid" title="grounded attack">&#9889;</span>'
+        return '<span class="st-ico st-mid" title="attack">&#9889;</span>'
+    if _live_grounded(state, cid):
+        return '<span class="st-ico st-live" title="live-grounded">&#10003;</span>'
+    kids = need_children(state, cid)
+    if kids:
+        res = try_close(state)
+        if res[0] == "CLOSED":
+            return '<span class="st-ico st-live" title="closed">&#10003;</span>'
+        if res[0] == "BROKEN":
+            return '<span class="st-ico st-bad" title="broken">&#10005;</span>'
+    return '<span class="st-ico st-open" title="open">&#9675;</span>'
+
+
 def _tree_html(state, cid, is_attack=False, _seen=None):
     # claim text on one line, badges on their own row beneath: scannable,
     # and long badge sets can no longer break mid-sentence
@@ -1349,9 +1495,10 @@ def _tree_html(state, cid, is_attack=False, _seen=None):
                     for a in attackers_of(state, cid))
     sub = "<ul>%s</ul>" % kids if kids else ""
     brow = ('<div class="badge-row">%s</div>' % badges) if badges else ""
+    ico = _tree_status_icon(state, cid, is_attack)
     return ('<li id="claim-%s"><div class="claim-line">'
-            '<span class="cid">%s</span> %s</div>%s%s</li>'
-            % (_esc(cid), _esc(cid), _esc(node(state, cid)["text"]), brow, sub))
+            '%s<span class="cid">%s</span> %s</div>%s%s</li>'
+            % (_esc(cid), ico, _esc(cid), _esc(node(state, cid)["text"]), brow, sub))
 
 
 def _tree_text(state, cid, indent=0, is_attack=False, _seen=None):
@@ -1438,6 +1585,71 @@ def _short_source_ref(ref, max_chars=23):
     return s
 
 
+def _clip_line(text, max_chars):
+    s = str(text or "").strip()
+    if len(s) <= max_chars:
+        return s
+    return s[:max_chars - 1].rstrip(" ,;:-.") + "\u2026"
+
+
+def _card_receipt(state, cid, dead_path, res, max_chars=34):
+    """Short inline receipt footer for an SVG claim card so every box
+    explains its proof or failure status without tracing source wires."""
+    for h in state["holes"]:
+        if h["claim"] == cid:
+            return "rf-bad", _clip_line("\u2715 HOLE: " + h["why"], max_chars)
+    contra = _contradicted(state, cid)
+    if contra:
+        return "rf-bad", _clip_line("\u2715 %s says otherwise" % contra, max_chars)
+    if is_computed(state, cid):
+        inputs = computed_inputs(state, cid)
+        ins = ", ".join(inputs)
+        has_expr, val, err = computed_eval(state, cid)
+        if has_expr and (err is not None or val is False):
+            tag = "ERR" if err is not None else "FALSE"
+            return "rf-bad", _clip_line("\u2715 %s -> %s" % (ins, tag), max_chars)
+        if has_expr:
+            cls = "rf-ok" if _live_grounded(state, cid) else "rf-drv"
+            return cls, _clip_line("= %s -> %s" % (ins, val), max_chars)
+        cls = "rf-ok" if _live_grounded(state, cid) else "rf-drv"
+        return cls, _clip_line("= from " + ins, max_chars)
+    ges = ground_edges(state, cid)
+    if ges:
+        src_map = {s["id"]: s.get("ref", "") for s in state["sources"]}
+        live_sids = []
+        walled_sids = []
+        other_sids = []
+        for e in ges:
+            sid = e["source"]
+            g = latest_grade(state, sid, cid) or "UNGR"
+            if g == "LIVE" and sid not in live_sids:
+                live_sids.append(sid)
+            elif g == "WALLED" and sid not in walled_sids:
+                walled_sids.append(sid)
+            elif sid not in other_sids:
+                other_sids.append((sid, g))
+        if live_sids:
+            if len(live_sids) == 1:
+                sid = live_sids[0]
+                ref = _short_source_ref(src_map.get(sid, ""), max_chars=max(12, max_chars - len(sid) - 6))
+                lbl = "\u2713 %s \u00b7 %s" % (sid, ref) if ref else "\u2713 %s LIVE" % sid
+            else:
+                lbl = "\u2713 %s \u00b7 LIVE" % ", ".join(live_sids)
+            return "rf-ok", _clip_line(lbl, max_chars)
+        if walled_sids:
+            return "rf-mid", _clip_line("\u2298 %s \u00b7 WALLED" % ", ".join(walled_sids), max_chars)
+        sid, g = other_sids[0]
+        return "rf-muted", _clip_line("\u25cb %s \u00b7 %s" % (sid, g), max_chars)
+    kids = need_children(state, cid)
+    if res[0] == "BROKEN" and cid in dead_path:
+        return "rf-bad", _clip_line("\u2715 broken at %s (%s)" % (res[1], res[2]), max_chars)
+    if kids:
+        if res[0] == "CLOSED":
+            return "rf-ok", _clip_line("\u2713 %d/%d premises hold" % (len(kids), len(kids)), max_chars)
+        return "rf-muted", _clip_line("needs %d premise%s" % (len(kids), "" if len(kids) == 1 else "s"), max_chars)
+    return "rf-muted", "ungrounded"
+
+
 def _balanced_rows(items, max_per_row):
     if not items:
         return []
@@ -1451,10 +1663,11 @@ def _balanced_rows(items, max_per_row):
     return rows
 
 
-def _svg_parts(state, links=True):
-    """Shared SVG body builder for the argument map. Balanced multi-row
-    layout (max 4 claim cards per row, max 5 source cards per row) so
-    maps stay readable without horizontal overflow or text clipping."""
+def _svg_parts(state, links=True, compact=False):
+    """Shared SVG body builder for the argument map.
+    Desktop mode uses up to 4 claim cards / 5 source cards per row.
+    Compact/mobile portrait mode uses a 540px 2-column grid with a wide
+    hero hypothesis card and larger type for instant phone readability."""
     if not state["nodes"]:
         return 0, 0, ""
     nids = {n["id"] for n in state["nodes"]}
@@ -1473,45 +1686,62 @@ def _svg_parts(state, links=True):
     depth = max(layer.values()) + 1
     layers = [[c for c in order if layer[c] == i] for i in range(depth)]
 
-    NW, NH, GX, GY, ROW_GAP = 248, 88, 18, 52, 20
-    SW, SH, SGX, SGY = 178, 46, 16, 12
-    PAD_X, PAD_TOP = 24, 18
+    if compact:
+        NW, NH, GX, GY, ROW_GAP = 246, 118, 16, 34, 22
+        SW, SH, SGX, SGY = 246, 48, 16, 10
+        PAD_X, PAD_TOP = 16, 12
+        max_claim_cols, max_src_cols = 2, 2
+    else:
+        NW, NH, GX, GY, ROW_GAP = 252, 104, 18, 46, 18
+        SW, SH, SGX, SGY = 178, 46, 14, 10
+        PAD_X, PAD_TOP = 24, 18
+        max_claim_cols, max_src_cols = 4, 5
 
-    layer_rows = [_balanced_rows(l, 4) for l in layers]
-    src_rows = _balanced_rows(state["sources"], 5)
+    layer_rows = [_balanced_rows(l, max_claim_cols) for l in layers]
+    src_rows = _balanced_rows(state["sources"], max_src_cols)
 
     max_claim_w = max((len(r) * NW + max(len(r) - 1, 0) * GX
                        for rows in layer_rows for r in rows), default=NW)
     max_src_w = max((len(r) * SW + max(len(r) - 1, 0) * SGX
                      for r in src_rows), default=0)
-    width = max(max_claim_w, max_src_w, 520) + 2 * PAD_X
+    min_w = (2 * NW + GX) if compact else 520
+    width = max(max_claim_w, max_src_w, min_w) + 2 * PAD_X
 
-    pos = {}
+    pos, size = {}, {}
     cur_y = PAD_TOP
     for li, rows in enumerate(layer_rows):
         for ri, row in enumerate(rows):
-            row_w = len(row) * NW + max(len(row) - 1, 0) * GX
+            if li == 0 and len(row) == 1:
+                cw = (width - 2 * PAD_X) if compact else min(width - 2 * PAD_X, 420)
+                root_len = len(node(state, row[0])["text"])
+                ch = 122 if (compact and root_len > 95) else 104
+            elif compact and len(row) == 1:
+                cw, ch = 360, NH
+            else:
+                cw, ch = NW, NH
+            row_w = len(row) * cw + max(len(row) - 1, 0) * GX
             x0 = (width - row_w) / 2.0
             for j, c in enumerate(row):
-                pos[c] = (x0 + j * (NW + GX), cur_y)
-            cur_y += NH + (ROW_GAP if ri < len(rows) - 1 else 0)
+                pos[c] = (x0 + j * (cw + GX), cur_y)
+                size[c] = (cw, ch)
+            cur_y += ch + (ROW_GAP if ri < len(rows) - 1 else 0)
         if li < len(layer_rows) - 1:
             cur_y += GY
 
     # Sources shelf separated cleanly below claims
     spos = {}
-    shelf_y = cur_y + 42
+    shelf_y = cur_y + (30 if compact else 38)
     if src_rows:
-        sy = shelf_y + 22
+        sy = shelf_y + (22 if compact else 20)
         for ri, srow in enumerate(src_rows):
             row_w = len(srow) * SW + max(len(srow) - 1, 0) * SGX
             x0 = (width - row_w) / 2.0
             for j, s in enumerate(srow):
                 spos[s["id"]] = (x0 + j * (SW + SGX), sy)
             sy += SH + (SGY if ri < len(src_rows) - 1 else 0)
-        height = sy + 18
+        height = sy + 14
     else:
-        height = cur_y + 20
+        height = cur_y + 18
 
     # kill path: on a BROKEN graph, the dead claim and its chain up to
     # the root render loud, so the cause of death reads as geometry
@@ -1540,23 +1770,32 @@ def _svg_parts(state, links=True):
                     if e["kind"] == "attack"}
 
     # Need & attack edges
+    mid_x = width / 2.0
     for c, kids in kids_of.items():
+        cw, ch = size[c]
         for k in kids:
-            x1, y1 = pos[c][0] + NW / 2.0, pos[c][1] + NH
-            x2, y2 = pos[k][0] + NW / 2.0, pos[k][1]
+            kw, kh = size[k]
+            x1, y1 = pos[c][0] + cw / 2.0, pos[c][1] + ch
+            x2, y2 = pos[k][0] + kw / 2.0, pos[k][1]
             atk = (c, k) in attack_pairs
             cls = "e-attack" if atk else "e-need"
             if (c, k) in dead_edges:
                 cls += " e-dead"
             rel = "is attacked by" if atk else "needs"
-            dy = max(24.0, (y2 - y1) * 0.45)
+            if compact and (y2 - y1) > GY + 24:
+                d = ("M%.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f "
+                     "L %.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f"
+                     % (x1, y1, x1, y1 + 18, mid_x, y1 + 10, mid_x, y1 + 26,
+                        mid_x, y2 - 16, mid_x, y2 - 6, x2, y2 - 14, x2, y2))
+            else:
+                dy = max(20.0, (y2 - y1) * 0.45)
+                d = "M%.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f" % (
+                    x1, y1, x1, y1 + dy, x2, y2 - dy, x2, y2)
             edge_parts.append(
-                '<path id="me-%s-%s" d="M%.0f %.0f C %.0f %.0f, '
-                '%.0f %.0f, %.0f %.0f" class="%s" data-kind="%s" '
+                '<path id="me-%s-%s" d="%s" class="%s" data-kind="%s" '
                 'data-from="%s" data-to="%s">'
                 '<title>%s %s %s</title></path>'
-                % (_esc(c), _esc(k), x1, y1, x1, y1 + dy, x2,
-                   y2 - dy, x2, y2, cls,
+                % (_esc(c), _esc(k), d, cls,
                    "attack" if atk else "need", _esc(c), _esc(k),
                    _esc(c), rel, _esc(k)))
 
@@ -1567,23 +1806,24 @@ def _svg_parts(state, links=True):
         deriv = node(state, c).get("derivation") or {}
         formula = deriv.get("formula", "")
         valid_ins = [inp for inp in computed_inputs(state, c) if inp in pos]
+        cw, ch = size[c]
         for idx, inp in enumerate(valid_ins):
-            x1, y1 = pos[c][0] + NW / 2.0, pos[c][1] + NH
-            x2, y2 = pos[inp][0] + NW / 2.0, pos[inp][1]
+            iw, ih = size[inp]
+            x1, y1 = pos[c][0] + cw / 2.0, pos[c][1] + ch
+            x2, y2 = pos[inp][0] + iw / 2.0, pos[inp][1]
             if pos[c][1] == pos[inp][1]:
                 mx = (x1 + x2) / 2.0
-                arch = 24 + idx * 14
+                arch = 22 + idx * 14
                 d = "M%.0f %.0f Q %.0f %.0f, %.0f %.0f" % (
-                    x1, y1, mx, y1 + arch, x2, pos[inp][1] + NH)
+                    x1, y1, mx, y1 + arch, x2, pos[inp][1] + ih)
             elif pos[c][1] > pos[inp][1]:
-                # Computed node is on a lower row than its input: connect top to bottom
                 y1_top = pos[c][1]
-                y2_bot = pos[inp][1] + NH
-                dy = max(20.0, (y1_top - y2_bot) * 0.5)
+                y2_bot = pos[inp][1] + ih
+                dy = max(18.0, (y1_top - y2_bot) * 0.5)
                 d = "M%.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f" % (
                     x1, y1_top, x1, y1_top - dy, x2, y2_bot + dy, x2, y2_bot)
             else:
-                dy = max(22.0, (y2 - y1) * 0.45)
+                dy = max(20.0, (y2 - y1) * 0.45)
                 d = "M%.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f" % (
                     x1, y1, x1, y1 + dy, x2, y2 - dy, x2, y2)
             tip = "%s computed from %s: %s" % (c, inp, formula)
@@ -1600,7 +1840,8 @@ def _svg_parts(state, links=True):
             continue
         if e["claim"] not in pos or e["source"] not in spos:
             continue
-        x1, y1 = pos[e["claim"]][0] + NW / 2.0, pos[e["claim"]][1] + NH
+        cw, ch = size[e["claim"]]
+        x1, y1 = pos[e["claim"]][0] + cw / 2.0, pos[e["claim"]][1] + ch
         sx, sy = spos[e["source"]]
         x2, y2 = sx + SW / 2.0, sy
         g = latest_grade(state, e["source"], e["claim"])
@@ -1611,7 +1852,7 @@ def _svg_parts(state, links=True):
         if e.get("quote"):
             tip += ' :: "%s"' % e["quote"]
         gid = _ground_edge_id(gcounts, e["claim"], e["source"])
-        dy = max(28.0, (y2 - y1) * 0.45)
+        dy = max(24.0, (y2 - y1) * 0.45)
         edge_parts.append(
             '<path id="%s" d="M%.0f %.0f C %.0f %.0f, '
             '%.0f %.0f, %.0f %.0f" class="e-ground %s" '
@@ -1635,6 +1876,7 @@ def _svg_parts(state, links=True):
     attack_nodes = {d for _, d in attack_pairs}
     for c in order:
         x, y = pos[c]
+        cw, ch = size[c]
         cls = "node"
         if c == root:
             cls += " n-root"
@@ -1665,35 +1907,66 @@ def _svg_parts(state, links=True):
             pill_specs.append(("ATTACK", "pill-attack"))
 
         pills_svg = []
-        rx_cursor = x + NW - 10
+        rx_cursor = x + cw - 10
+        pill_h = 17 if compact else 16
+        pill_cw = 6.6 if compact else 6.0
         for label, pcls in pill_specs:
-            pw = max(34, len(label) * 6 + 12)
+            pw = max(36, int(len(label) * pill_cw + 12))
             px = rx_cursor - pw
             pills_svg.append(
                 '<g class="%s">'
-                '<rect class="pill-bg" x="%.0f" y="%.0f" width="%d" height="16" rx="4"/>'
+                '<rect class="pill-bg" x="%.0f" y="%.0f" width="%d" height="%d" rx="4"/>'
                 '<text class="pill-tx" x="%.0f" y="%.0f" text-anchor="middle">%s</text>'
                 '</g>'
-                % (pcls, px, y + 9, pw, px + pw / 2.0, y + 20, _esc(label)))
+                % (pcls, px, y + 8, pw, pill_h, px + pw / 2.0,
+                   y + (20 if compact else 19), _esc(label)))
             rx_cursor = px - 5
 
         text = node(state, c)["text"]
-        lines = _wrap_lines(text, max_chars=31, max_lines=3)
+        if compact and c == root:
+            max_chars = 54
+            max_lines = 3 if ch > 108 else 2
+            ty0, tstep = y + 44, 19
+            div_y = y + (95 if ch > 108 else 77)
+            rcpt_y = div_y + 16
+            rcpt_chars = 56
+        elif compact:
+            max_chars = int((cw - 28) / 8.0)
+            max_lines = 3
+            ty0, tstep = y + 44, 17
+            div_y, rcpt_y = y + 90, y + 107
+            rcpt_chars = int((cw - 26) / 7.2)
+        else:
+            max_chars = int((cw - 28) / 7.2)
+            max_lines = 3
+            ty0, tstep = y + 39, 16
+            div_y, rcpt_y = y + 81, y + 95
+            rcpt_chars = int((cw - 26) / 6.6)
+
+        lines = _wrap_lines(text, max_chars=max_chars, max_lines=max_lines)
         text_svg = "".join(
             '<text class="ctext" x="%.0f" y="%.0f">%s</text>'
-            % (x + 15, y + 40 + idx * 16, _esc(ln))
+            % (x + 14, ty0 + idx * tstep, _esc(ln))
             for idx, ln in enumerate(lines))
+
+        rcls, rtxt = _card_receipt(state, c, dead_path, res, max_chars=rcpt_chars)
+        rcpt_svg = (
+            '<g class="card-rcpt">'
+            '<line class="card-div" x1="%.0f" y1="%.0f" x2="%.0f" y2="%.0f"/>'
+            '<text class="card-rcpt-tx %s" x="%.0f" y="%.0f">%s</text>'
+            '</g>'
+            % (x + 12, div_y, x + cw - 12, div_y, rcls, x + 14, rcpt_y, _esc(rtxt)))
 
         body = (
             '<g id="mn-%s" class="%s"><title>%s</title>'
             '<rect class="card-bg" x="%.0f" y="%.0f" width="%d" height="%d" rx="10" filter="url(#cg-sh)"/>'
             '<rect class="card-bar" x="%.0f" y="%.0f" width="4" height="%d" rx="2"/>'
             '<text class="nid" x="%.0f" y="%.0f">%s</text>'
-            '%s%s</g>'
-            % (_esc(c), cls, _esc(text), x, y, NW, NH,
-               x + 1, y + 10, NH - 20,
-               x + 15, y + 21, _esc(c),
-               "".join(pills_svg), text_svg))
+            '%s%s%s</g>'
+            % (_esc(c), cls, _esc(text), x, y, cw, ch,
+               x + 1, y + 10, ch - 20,
+               x + 14, y + (22 if compact else 20), _esc(c),
+               "".join(pills_svg), text_svg, rcpt_svg))
         if links:
             node_parts.append(
                 '<a href="#claim-%s" class="mapnode" data-id="%s">%s</a>'
@@ -1704,26 +1977,27 @@ def _svg_parts(state, links=True):
     # Foreground source cards
     grade_short = {"live": "LIVE", "walled": "WALLED",
                    "says_otherwise": "CONTRA", "dead": "DEAD"}
+    ref_chars = 30 if compact else 23
     for s in state["sources"]:
         sx, sy = spos[s["id"]]
         g = (latest_grade(state, s["id"]) or "ungraded").lower()
         gcls = {"live": "live", "walled": "walled",
                 "says_otherwise": "so"}.get(g, "dead")
         glabel = grade_short.get(g, "UNGR")
-        short_ref = _short_source_ref(s.get("ref", ""), max_chars=23)
+        short_ref = _short_source_ref(s.get("ref", ""), max_chars=ref_chars)
         body = (
             '<g id="mc-%s" class="schip %s"><title>%s [%s]</title>'
             '<rect class="scard" x="%.0f" y="%.0f" width="%d" height="%d" rx="8"/>'
-            '<circle class="sdot" cx="%.0f" cy="%.0f" r="3.5"/>'
+            '<circle class="sdot" cx="%.0f" cy="%.0f" r="%.1f"/>'
             '<text class="sid" x="%.0f" y="%.0f">%s</text>'
             '<text class="sgr" x="%.0f" y="%.0f" text-anchor="end">%s</text>'
             '<text class="sref" x="%.0f" y="%.0f">%s</text></g>'
             % (_esc(s["id"]), gcls, _esc(s["ref"]), g.upper(),
                sx, sy, SW, SH,
-               sx + 13, sy + 14,
-               sx + 22, sy + 18, _esc(s["id"]),
-               sx + SW - 10, sy + 17, _esc(glabel),
-               sx + 11, sy + 35, _esc(short_ref)))
+               sx + 13, sy + (15 if compact else 14), 4.0 if compact else 3.5,
+               sx + (24 if compact else 22), sy + (19 if compact else 18), _esc(s["id"]),
+               sx + SW - 10, sy + (18 if compact else 17), _esc(glabel),
+               sx + 12, sy + (37 if compact else 35), _esc(short_ref)))
         if links:
             node_parts.append(
                 '<a href="#src-%s" class="mapchip" data-id="%s">%s</a>'
@@ -1740,7 +2014,7 @@ def _svg_parts(state, links=True):
 
 def _svg_map(state):
     """The in-report argument map: shared parts + worded legend."""
-    width, height, body = _svg_parts(state, links=True)
+    width, height, body = _svg_parts(state, links=True, compact=False)
     if not body:
         return ""
     has_comp = any(n.get("kind") == "computed" for n in state["nodes"])
@@ -1755,7 +2029,8 @@ def _svg_map(state):
               '<span><span class="lgbox hole"></span>hole / dead</span>'
               '<span>hover any card or source to light its full chain</span></div>'
               % drv_leg)
-    return ('<div class="mapwrap"><svg viewBox="0 0 %d %d" '
+    return ('<div class="map-hint">Swipe map sideways to inspect &#8594;</div>'
+            '<div class="mapwrap"><svg viewBox="0 0 %d %d" '
             'style="width:100%%;max-width:%dpx" role="img" aria-label="argument map">'
             '%s</svg></div>%s'
             % (width, height, width, body, legend))
@@ -1765,6 +2040,12 @@ def _svg_map(state):
 _MAP_LIGHT_CSS = """
  .card-bg { fill:#fffdf9; stroke:#dfd7c7; stroke-width:1.1; }
  .card-bar { fill:#dfd7c7; }
+ .card-div { stroke:#dfd7c7; stroke-width:1; opacity:.75; }
+ .card-rcpt-tx { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:10px; font-weight:650; fill:#786c5e; }
+ .card-rcpt-tx.rf-ok { fill:#0f766e; }
+ .card-rcpt-tx.rf-bad { fill:#b91c1c; font-weight:750; }
+ .card-rcpt-tx.rf-drv { fill:#4338ca; }
+ .card-rcpt-tx.rf-mid { fill:#b45309; }
  .n-live .card-bg { stroke:#81c3bc; }
  .n-live .card-bar { fill:#0f766e; }
  .n-root .card-bg { fill:#fdf5ef; stroke:#c85a1e; stroke-width:1.6; }
@@ -1776,9 +2057,10 @@ _MAP_LIGHT_CSS = """
  .n-linch .card-bg { stroke-width:2; }
  .n-hole .card-bg { fill:#fdf2f2; stroke:#b91c1c; stroke-dasharray:5 3; }
  .n-hole .card-bar { fill:#b91c1c; }
- .n-dead .card-bg { fill:#fceeee; stroke:#b91c1c; stroke-width:2.2; }
+ .n-dead .card-bg { fill:#fceeee; stroke:#b91c1c; stroke-width:2.4; }
  .n-dead .card-bar { fill:#b91c1c; }
  .ctext { fill:#1f1b16; font-family:Inter,-apple-system,Segoe UI,sans-serif; font-size:11.8px; }
+ .n-root .ctext { font-weight:600; }
  .nid { fill:#786c5e; font-family:ui-monospace,Menlo,Consolas,monospace; font-weight:700; font-size:11px; }
  .pill-bg { fill:#efeae0; }
  .pill-tx { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:8.5px; font-weight:700; fill:#786c5e; }
@@ -1787,12 +2069,20 @@ _MAP_LIGHT_CSS = """
  .pill-computed .pill-bg { fill:#ebeafa; } .pill-computed .pill-tx { fill:#4338ca; }
  .pill-dead .pill-bg, .pill-hole .pill-bg { fill:#fbe6e6; }
  .pill-dead .pill-tx, .pill-hole .pill-tx { fill:#b91c1c; }
+ .svg-compact .nid { font-size:12.5px; }
+ .svg-compact .ctext { font-size:13.2px; }
+ .svg-compact .n-root .ctext { font-size:14.5px; font-weight:650; }
+ .svg-compact .pill-tx { font-size:9.5px; }
+ .svg-compact .card-rcpt-tx { font-size:11px; }
+ .svg-compact .schip .sid { font-size:12px; }
+ .svg-compact .schip .sgr { font-size:9.5px; }
+ .svg-compact .schip .sref { font-size:11.6px; }
  .e-need { fill:none; stroke:#b5aa98; stroke-width:1.6; stroke-linecap:round; }
  .e-attack { fill:none; stroke:#b45309; stroke-width:1.7; stroke-dasharray:6 4; stroke-linecap:round; }
- .e-derive { fill:none; stroke:#4338ca; stroke-width:1.6; stroke-dasharray:4 3; opacity:.85; }
- .e-dead { stroke:#b91c1c; stroke-width:2.4; }
- .e-ground { fill:none; stroke-width:1.25; stroke-dasharray:2 4; opacity:.45; }
- .g-live { stroke:#0f766e; } .g-so { stroke:#b91c1c; opacity:.85; stroke-width:1.7; }
+ .e-derive { fill:none; stroke:#4338ca; stroke-width:1.7; stroke-dasharray:4 3; opacity:.88; }
+ .e-dead { stroke:#b91c1c; stroke-width:2.6; }
+ .e-ground { fill:none; stroke-width:1.2; stroke-dasharray:2 4; opacity:.18; }
+ .g-live { stroke:#0f766e; } .g-so { stroke:#b91c1c; opacity:.88; stroke-width:1.8; }
  .g-mid { stroke:#786c5e; }
  .shelf-line { stroke:#dfd7c7; stroke-width:1; stroke-dasharray:3 3; }
  .shelf-lbl { fill:#786c5e; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:9.5px; font-weight:700; letter-spacing:.12em; }
@@ -1915,7 +2205,9 @@ def _replay_steps(state):
         cap = "%s derived from %s: %s%s" % (
             cid, ", ".join(inputs), deriv.get("formula", ""), ev)
         show = ["md-%s-%s" % (cid, inp) for inp in inputs]
-        cls = [["mn-" + cid, "n-live"]] if _live_grounded(state, cid) else []
+        cls = [["mn-" + cid, "n-eval"]]
+        if _live_grounded(state, cid):
+            cls.append(["mn-" + cid, "n-live"])
         S("COMPUTE", cap, show=show, cls=cls,
           focus=["mn-" + cid] + ["mn-" + inp for inp in inputs])
     res = try_close(state)
@@ -1923,7 +2215,8 @@ def _replay_steps(state):
         S("CLOSE", "try_close walks the six-step rule: nothing floating, "
           "no hole on the need-chain, no source says otherwise, no attack "
           "standing, linchpin held. CLOSED. The verdict is settled before "
-          "any prose exists.")
+          "any prose exists.",
+          cls=[["mn-" + root["id"], "n-eval"]], focus=["mn-" + root["id"]])
     elif res[0] == "BROKEN":
         need_par = {e["dst"]: e["src"] for e in state["edges"]
                     if e["kind"] == "need"}
@@ -1959,14 +2252,27 @@ def _replay_steps(state):
 
 _REPLAY_EXTRA_CSS = """
 .rmain { max-width:1240px; margin:0 auto; padding:18px 22px 48px; }
-.rhead { display:flex; align-items:baseline; justify-content:space-between;
-  gap:12px; flex-wrap:wrap; margin-bottom:4px; }
+.rhead { display:flex; align-items:center; justify-content:space-between;
+  gap:10px; flex-wrap:wrap; margin-bottom:6px; }
 .rtitle { font-size:20px; font-weight:750; line-height:1.3;
   letter-spacing:-.015em; margin:4px 0 12px; color:var(--ink); }
 .rmain .mapwrap { position:static; left:auto; transform:none; width:100%;
   margin:10px 0 0; }
+.rmain.compact { padding:14px 16px 24px; }
+.rmain.compact .rhead { margin-bottom:8px; }
+.rmain.compact .rhead .brand { font-size:12px; letter-spacing:.12em; }
+.rmain.compact .rhead .chip { font-size:11.5px; padding:3px 11px; max-width:none; }
+.rmain.compact .rtitle { display:none; }
+.rmain.compact .capbar { font-size:14.5px; line-height:1.42; padding:11px 14px 14px;
+  min-height:84px; }
+.rmain.compact .capbar .ek { font-size:11px; }
+.rmain.compact .capbar .ecnt { font-size:11.5px; }
+.rmain.compact .mapwrap { padding:10px 6px 8px; }
+.rmain.compact .mapwrap svg { min-width:0; width:100%; }
 .framemode .replaybar, .framemode #rlog { display:none; }
-body:has(.framemode) .rmain { padding:16px 20px 20px; }
+body:has(.framemode) .rmain { padding:14px 16px 16px; }
+.framemode .capbar { min-height:86px; }
+.rmain.compact .framemode .capbar { min-height:96px; }
 .framemode .mapwrap { box-shadow:none; }
 """
 
@@ -1984,34 +2290,38 @@ def _replay_controls(n_steps):
             "<span id='rstep' class='ractive'></span></div>"
             % max(n_steps - 1, 0))
 
-def to_replay(state):
+
+def to_replay(state, compact=False):
     """Self-contained animated replay of the run: the argument map builds
     itself step by step, narrated from the pipeline order and the trail's
     own notes, on the same engine the report page embeds. Autoplays;
     #step=N / #step=end deep-link; #step=N&frame hides controls (used by
-    the gif exporter)."""
-    width, height, body = _svg_parts(state, links=False)
+    the gif exporter). Pass compact=True for a 540px mobile-readable
+    portrait layout."""
+    width, height, body = _svg_parts(state, links=False, compact=compact)
     root = state["nodes"][0] if state["nodes"] else {"text": "(empty)"}
     v = verdict(state)
     vclass = v.split("(")[0]
     steps = _replay_steps(state)
     timeline = json.dumps(steps, ensure_ascii=False).replace("</", "<\\/")
-    rmax = max(width + 64, 640)
+    rmax = (width + 32) if compact else max(width + 64, 640)
+    mcls = "rmain compact" if compact else "rmain"
+    scls = " class='svg-compact'" if compact else ""
     return "\n".join([
         "<!-- claimground replay v%s -->" % VERSION,
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
         "<title>claimground replay: %s</title>" % _esc(root["text"][:60]),
         "<style>%s%s</style></head><body>" % (_CSS, _REPLAY_EXTRA_CSS),
-        "<div class='rmain' style='max-width:%dpx'>" % rmax,
+        "<div class='%s' style='max-width:%dpx'>" % (mcls, rmax),
         "<div class='rhead'><span class='brand'>CLAIMGROUND REPLAY</span>"
         "<span class='chip %s'>%s</span></div>" % (vclass, _esc(v)),
         "<div class='rtitle'>%s</div>" % _esc(root["text"]),
         "<div id='replayroot'>",
         _replay_controls(len(steps)),
         "<div class='capbar' id='capbar'></div>",
-        "<div class='mapwrap'><svg viewBox='0 0 %d %d' style='width:100%%;max-width:%dpx'>"
-        "%s</svg></div>" % (width, height, width, body),
+        "<div class='mapwrap'><svg%s viewBox='0 0 %d %d' style='width:100%%;max-width:%dpx'>"
+        "%s</svg></div>" % (scls, width, height, width, body),
         "<div id='rlog'></div>",
         "</div></div>",
         "<script>const TIMELINE = %s;\nconst CG_AUTOPLAY = 1;\n%s</script>"
@@ -2049,7 +2359,27 @@ def _capture_frames_playwright(page_path, n_steps, win_w, win_h, tmp):
         try:
             page = browser.new_page(viewport={"width": win_w, "height": win_h})
             page.goto(page_path.as_uri() + "#step=0&frame", wait_until="load")
-            page.wait_for_timeout(200)
+            page.wait_for_timeout(120)
+            # Measure tight max height across all steps so frames never clip or waste space
+            max_h = page.evaluate("""(n) => {
+                const sc = document.getElementById('rscrub');
+                const cap = document.getElementById('capbar');
+                let maxCap = 0;
+                for (let i = 0; i < n; i++) {
+                    sc.value = String(i);
+                    sc.dispatchEvent(new Event('input'));
+                    maxCap = Math.max(maxCap, cap.getBoundingClientRect().height);
+                }
+                cap.style.minHeight = Math.ceil(maxCap) + 'px';
+                sc.value = '0';
+                sc.dispatchEvent(new Event('input'));
+                const rm = document.querySelector('.rmain');
+                return Math.ceil(rm.getBoundingClientRect().bottom + 12);
+            }""", n_steps)
+            tight_h = max(320, int(max_h))
+            if tight_h != win_h:
+                page.set_viewport_size({"width": win_w, "height": tight_h})
+                page.wait_for_timeout(80)
             for i in range(n_steps):
                 if i > 0:
                     page.evaluate("""(idx) => {
@@ -2057,7 +2387,7 @@ def _capture_frames_playwright(page_path, n_steps, win_w, win_h, tmp):
                         sc.value = String(idx);
                         sc.dispatchEvent(new Event('input'));
                     }""", i)
-                    page.wait_for_timeout(200)
+                    page.wait_for_timeout(120)
                 dst = tmp / ("s%03d.png" % i)
                 page.screenshot(path=str(dst))
                 paths.append(dst)
@@ -2095,13 +2425,14 @@ def _capture_frames_chrome(chrome, page_path, n_steps, win_w, win_h, tmp):
     return paths
 
 
-def export_gif(state, out_gif, width_cap=1600):
+def export_gif(state, out_gif, width_cap=1600, compact=False):
     """Assemble an animated GIF of the replay: one frame per step,
     rendered at the map's natural pixel size (readability guard: frames
     are never scaled down; if a graph ever exceeds the cap, this warns
-    instead of silently shrinking the type). Uses Playwright (single
-    browser session) when installed, otherwise Chrome/Chromium CLI, and
-    encodes via ffmpeg or Pillow (shared global palette, variable dwell)."""
+    instead of silently shrinking the type). Pass compact=True for a
+    540px mobile-readable portrait GIF. Uses Playwright (single browser
+    session) when installed, otherwise Chrome/Chromium CLI, and encodes
+    via ffmpeg or Pillow (shared global palette, variable dwell)."""
     import shutil
     import subprocess
     import tempfile
@@ -2112,19 +2443,19 @@ def export_gif(state, out_gif, width_cap=1600):
             from PIL import Image as pil_image
         except ImportError:
             return {"error": "neither ffmpeg nor Pillow (PIL) is available to assemble GIF"}
-    width, height, _ = _svg_parts(state, links=False)
-    win_w = max(width + 64, 640)
+    width, height, _ = _svg_parts(state, links=False, compact=compact)
+    win_w = (width + 32) if compact else max(width + 64, 640)
     warning = None
     if win_w > width_cap:
         warning = ("map natural width %dpx exceeds cap %dpx; frames will "
                    "crop, not shrink." % (win_w, width_cap))
         win_w = width_cap
-    win_h = max(height + 210, 360)
+    win_h = max(height + (190 if compact else 230), 360)
     steps = _replay_steps(state)
     tmp = Path(tempfile.mkdtemp(prefix="cg-gif-"))
     try:
         page = tmp / "replay.html"
-        page.write_text(to_replay(state), encoding="utf-8")
+        page.write_text(to_replay(state, compact=compact), encoding="utf-8")
         step_paths = _capture_frames_playwright(page, len(steps), win_w, win_h, tmp)
         capture_mode = "playwright"
         if step_paths is None:
@@ -2157,10 +2488,11 @@ def export_gif(state, out_gif, width_cap=1600):
             try:
                 # Build one shared 128-color palette from start, middle, and final
                 # frames so LZW delta compression works cleanly with zero dither noise.
+                img_w, img_h = raw_imgs[0].size
                 sample_idxs = sorted({0, len(raw_imgs) // 2, len(raw_imgs) - 1})
-                strip = pil_image.new("RGB", (win_w, win_h * len(sample_idxs)))
+                strip = pil_image.new("RGB", (img_w, img_h * len(sample_idxs)))
                 for row, idx in enumerate(sample_idxs):
-                    strip.paste(raw_imgs[idx], (0, row * win_h))
+                    strip.paste(raw_imgs[idx], (0, row * img_h))
                 pal_img = strip.quantize(colors=128, method=pil_image.Quantize.MEDIANCUT)
                 q_imgs = [im.quantize(palette=pal_img, dither=pil_image.Dither.NONE)
                           for im in raw_imgs]
@@ -2187,26 +2519,28 @@ def export_gif(state, out_gif, width_cap=1600):
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     out = {"written": out_gif, "frames": n, "size_kb": round(size / 1024),
-           "encoder": encoder, "capture": capture_mode}
+           "encoder": encoder, "capture": capture_mode,
+           "layout": "mobile" if compact else "desktop"}
     if warning:
         out["warning"] = warning
     return out
 
 
-def map_svg_standalone(state):
+def map_svg_standalone(state, compact=False):
     """Print-ready standalone map: light palette, no anchors, legend as
     an in-SVG text row. Drops into a document or slide as-is."""
-    width, height, body = _svg_parts(state, links=False)
+    width, height, body = _svg_parts(state, links=False, compact=compact)
     if not body:
         return ""
+    scls = ' class="svg-compact"' if compact else ''
     legend = ('<text x="12" y="%d" class="maplegend">solid: needs / '
               'dashed: attacks / dotted: grounded in / chips: sources / '
               'labels: ATTACK, LINCHPIN, HOLE, DEAD</text>' % (height + 16))
-    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" '
+    return ('<svg xmlns="http://www.w3.org/2000/svg"%s viewBox="0 0 %d %d" '
             'font-family="ui-monospace,Menlo,Consolas,monospace">'
             '<style>%s</style><rect width="100%%" height="100%%" '
             'fill="#faf8f3"/>%s%s</svg>'
-            % (width, height + 30, _MAP_LIGHT_CSS, body, legend))
+            % (scls, width, height + 30, _MAP_LIGHT_CSS, body, legend))
 
 
 def to_argdown(state):
@@ -2528,18 +2862,17 @@ def render(state, out_path):
         "<a href='#sec-work'>work</a><a href='#sec-argument'>argument</a>"
         "<a href='#sec-objections'>objections</a>"
         "<a href='#sec-sources'>sources</a><a href='#sec-trail'>trail</a></nav>",
-        "<button id='copybtn'>copy page as text</button></header>",
+        "<button id='copybtn' data-label='copy text'>copy text</button></header>",
         "<main>",
         "<section><p class='meta'>hypothesis</p><h1>%s</h1>" % _esc(root["text"]),
-        "<p class='meta'>%s · %d claims · %d sources · %d trail events</p>"
+        "<p class='meta'>%s · %d claims · %d sources · %d trail events</p></section>"
         % (stamp, len(state["nodes"]), len(state["sources"]), len(state["trail"])),
-        stats_html, "</section>",
         "<section id='sec-verdict'><h2>Verdict</h2>"
         "<div class='verdict-card %s'><p class='verdict-line'>%s</p>"
         "<p>%s</p>%s"
         "<a class='rwatch-link' href='#sec-argument' id='rwatch'>&#9654; "
-        "watch how the run got here (replay)</a></div></section>"
-        % (vclass, _esc(v), _esc(vsent), ledger_html),
+        "watch how the run got here (replay)</a></div>%s</section>"
+        % (vclass, _esc(v), _esc(vsent), ledger_html, stats_html),
         "<section id='sec-work'><h2>The work</h2>%s</section>"
         % "".join(passages_html),
         "<section id='sec-argument'><h2>The argument</h2>"
@@ -2548,9 +2881,9 @@ def render(state, out_path):
         % (_replay_controls(len(rsteps)), _svg_map(state), tree_html),
         "<section id='sec-objections'><h2>Objections</h2><ul class='tree'>%s</ul>"
         "</section>" % "".join(obj_html),
-        "<section id='sec-sources'><h2>Sources</h2><table><tr><th>id</th>"
-        "<th>source</th><th>grade</th><th>attached to</th></tr>%s</table>"
-        "</section>" % "".join(src_rows),
+        "<section id='sec-sources'><h2>Sources</h2><table><thead><tr><th>id</th>"
+        "<th>source</th><th>grade</th><th>attached to</th></tr></thead>"
+        "<tbody>%s</tbody></table></section>" % "".join(src_rows),
         "<details id='sec-trail'><summary>Trail (%d events)</summary>"
         "<div class='trailbox'>%s</div></details>"
         % (len(trail_lines), trail_html),
@@ -2711,29 +3044,35 @@ def main(argv):
         _out({"written": rest[0], "note": "export only; '+' means support "
               "in Argdown but necessary-condition in claimground"})
     elif cmd == "map":
-        if not rest:
-            _out({"error": "usage: map state.json <out.svg>"})
+        compact = "--mobile" in rest
+        pos = [a for a in rest if a != "--mobile"]
+        if not pos:
+            _out({"error": "usage: map state.json <out.svg> [--mobile]"})
             return 1
-        Path(rest[0]).write_text(map_svg_standalone(state), encoding="utf-8")
-        _out({"written": rest[0], "note": "standalone light-palette SVG, "
-              "print-ready"})
+        Path(pos[0]).write_text(map_svg_standalone(state, compact=compact), encoding="utf-8")
+        _out({"written": pos[0], "layout": "mobile" if compact else "desktop",
+              "note": "standalone light-palette SVG, print-ready"})
     elif cmd == "replay":
-        if not rest:
-            _out({"error": "usage: replay state.json <out.html>"})
+        compact = "--mobile" in rest
+        pos = [a for a in rest if a != "--mobile"]
+        if not pos:
+            _out({"error": "usage: replay state.json <out.html> [--mobile]"})
             return 1
-        Path(rest[0]).write_text(to_replay(state), encoding="utf-8")
-        _out({"written": rest[0], "note": "animated run replay; open in a "
-              "browser, or deep-link #step=N / #step=end"})
+        Path(pos[0]).write_text(to_replay(state, compact=compact), encoding="utf-8")
+        _out({"written": pos[0], "layout": "mobile" if compact else "desktop",
+              "note": "animated run replay; open in a browser, or deep-link #step=N / #step=end"})
     elif cmd == "gif":
-        if not rest:
-            _out({"error": "usage: gif state.json <out.gif> [width_cap]"})
+        compact = "--mobile" in rest
+        pos = [a for a in rest if a != "--mobile"]
+        if not pos:
+            _out({"error": "usage: gif state.json <out.gif> [width_cap] [--mobile]"})
             return 1
         try:
-            cap = int(rest[1]) if len(rest) > 1 else 1600
+            cap = int(pos[1]) if len(pos) > 1 else 1600
         except ValueError:
             _out({"error": "width_cap must be an integer"})
             return 1
-        res = export_gif(state, rest[0], cap)
+        res = export_gif(state, pos[0], cap, compact=compact)
         _out(res)
         return 1 if "error" in res else 0
     else:
