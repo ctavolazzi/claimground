@@ -614,5 +614,168 @@ class TestComputedClaimsAndTelemetry(unittest.TestCase):
         self.assertFalse(checks["trail.judgments"]["ok"])
 
 
+class TestCacheFetchVerifyAndMobileBeats(unittest.TestCase):
+
+    def test_verify_cache_exact_segmented_drifted_and_dom_fallback(self):
+        state = {
+            "nodes": [
+                {"id": "c1", "text": "Widget works"},
+                {"id": "c2", "text": "Widget costs $10"},
+                {"id": "c3", "text": "Widget measures 2m by 4m"},
+                {"id": "c4", "text": "JS widget lasts 5 years"},
+                {"id": "c5", "text": "Fabricated claim"},
+            ],
+            "edges": [
+                {"kind": "need", "src": "c1", "dst": "c2"},
+                {"kind": "need", "src": "c1", "dst": "c3"},
+                {"kind": "need", "src": "c1", "dst": "c4"},
+                {"kind": "need", "src": "c1", "dst": "c5"},
+                {"kind": "ground", "claim": "c2", "source": "s1",
+                 "locator": "pricing", "quote": "Widget costs $10.00"},
+                {"kind": "ground", "claim": "c3", "source": "s1",
+                 "locator": "specs", "quote": "Width: 2m; Length: 4m"},
+                {"kind": "ground", "claim": "c4", "source": "s2",
+                 "locator": "warranty", "quote": "Rated for 5 years"},
+                {"kind": "ground", "claim": "c5", "source": "s1",
+                 "locator": "nowhere", "quote": "Guaranteed for 99 years"},
+            ],
+            "sources": [
+                {"id": "s1", "ref": "Spec page", "bears_on": "c2, c3, c5"},
+                {"id": "s2", "ref": "JS app page", "bears_on": "c4"},
+            ],
+            "grades": [
+                {"source": "s1", "grade": "LIVE"},
+                {"source": "s2", "grade": "LIVE"},
+            ],
+            "holes": [],
+            "linchpin": ["c2"],
+            "leaves": ["c2", "c3", "c4", "c5"],
+            "specs": [],
+            "bindings": [],
+            "prose": [],
+            "trail": [],
+            "done": [],
+        }
+        with tempfile.TemporaryDirectory() as td:
+            cdir = Path(td) / "cache"
+            cdir.mkdir()
+            (cdir / "s1-spec.html").write_text(
+                "<html><body><p>Widget costs $10.00</p>"
+                "<ul><li>Width: 2m</li><li>Length: 4m</li></ul></body></html>",
+                encoding="utf-8",
+            )
+            # s2 raw HTML is an empty JS shell, while s2-js.dom.txt has rendered DOM text
+            (cdir / "s2-js.html").write_text(
+                "<html><body><div id='root'></div><script>render()</script></body></html>",
+                encoding="utf-8",
+            )
+            (cdir / "s2-js.dom.txt").write_text("Rated for 5 years outdoors.", encoding="utf-8")
+
+            res = cg.verify_cache(state, cdir)
+            self.assertFalse(res["ok"])
+            self.assertEqual(res["counts"]["exact"], 2)      # c2 via HTML, c4 via DOM
+            self.assertEqual(res["counts"]["segmented"], 1)  # c3 joined across <li>
+            self.assertEqual(res["counts"]["drifted"], 1)    # c5 fabricated quote
+            by_claim = {c["claim"]: c for c in res["checks"]}
+            self.assertEqual(by_claim["c2"]["status"], "EXACT")
+            self.assertEqual(by_claim["c3"]["status"], "SEGMENTED")
+            self.assertEqual(by_claim["c4"]["status"], "EXACT")
+            self.assertEqual(by_claim["c4"]["file"], "s2-js.dom.txt")
+            self.assertEqual(by_claim["c5"]["status"], "DRIFTED")
+
+            # Render surfaces SHA-256 + bytes verified + quote drift badges
+            out = Path(td) / "report.html"
+            cg.render(state, out, cache_dir=cdir)
+            html_out = out.read_text(encoding="utf-8")
+            self.assertIn("cached · sha256:", html_out)
+            self.assertIn("bytes verified", html_out)
+            self.assertIn("quote drift", html_out)
+
+    def test_fetch_sources_local_http_and_walled_detection(self):
+        import http.server
+        import threading
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == "/ok":
+                    body = b"<html><body><h1>Price</h1><p>Unit sells for $42.</p></body></html>"
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html")
+                    self.end_headers()
+                    self.wfile.write(body)
+                else:
+                    body = b"<html><title>Access Denied</title><body>403 Forbidden</body></html>"
+                    self.send_response(403)
+                    self.send_header("Content-Type", "text/html")
+                    self.end_headers()
+                    self.wfile.write(body)
+
+            def log_message(self, fmt, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        port = server.server_address[1]
+        th = threading.Thread(target=server.serve_forever, daemon=True)
+        th.start()
+        try:
+            state = {
+                "nodes": [
+                    {"id": "c1", "text": "Unit costs $42"},
+                    {"id": "c2", "text": "Vendor lists $42"},
+                ],
+                "edges": [
+                    {"kind": "need", "src": "c1", "dst": "c2"},
+                    {"kind": "ground", "claim": "c2", "source": "s1",
+                     "locator": "Price", "quote": "Unit sells for $42."},
+                ],
+                "sources": [
+                    {"id": "s1", "ref": "Local price page",
+                     "url": f"http://127.0.0.1:{port}/ok", "bears_on": "c2"},
+                    {"id": "s2", "ref": "Blocked gov table",
+                     "url": f"http://127.0.0.1:{port}/blocked", "bears_on": "c2"},
+                ],
+                "grades": [{"source": "s1", "grade": "LIVE"}],
+                "holes": [],
+                "linchpin": ["c2"],
+                "leaves": ["c2"],
+                "specs": [],
+                "bindings": [],
+                "prose": [],
+                "trail": [],
+                "done": [],
+            }
+            with tempfile.TemporaryDirectory() as td:
+                cdir = Path(td) / "cache"
+                fres = cg.fetch_sources(state, cdir)
+                self.assertEqual(fres["errors"], [])
+                self.assertEqual(len(fres["fetched"]), 2)
+                self.assertEqual(len(fres["walled"]), 1)
+                self.assertEqual(fres["walled"][0]["source"], "s2")
+                self.assertTrue((cdir / "index.json").exists())
+
+                vres = cg.verify_cache(state, cdir)
+                self.assertTrue(vres["strict_ok"])
+                self.assertEqual(vres["counts"]["exact"], 1)
+                self.assertTrue(vres["sources"]["s2"]["walled"])
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_verify_shipped_robot_cost_gap_strict_and_mobile_beats(self):
+        robot_dir = REPO_ROOT / "examples" / "robot-cost-gap"
+        st = cg._load(robot_dir / "state.json")
+        vres = cg.verify_cache(st, robot_dir / "cache")
+        self.assertTrue(vres["strict_ok"])
+        self.assertEqual(vres["counts"]["drifted"], 0)
+        self.assertTrue(vres["sources"]["s2"]["walled"])
+
+        desk = cg._replay_steps(st, compact=False)
+        mob = cg._replay_steps(st, compact=True)
+        self.assertLess(len(mob), len(desk) // 2)
+        self.assertTrue(any(s["k"] == "GROUND" for s in mob))
+        self.assertTrue(any(s["k"] == "COMPOSE" for s in mob))
+        self.assertTrue(mob[-1]["cap"].startswith("SUPPORTED"))
+
+
 if __name__ == "__main__":
     unittest.main()

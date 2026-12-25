@@ -118,12 +118,14 @@ point with `pip install -e .`:
 
 ```bash
 python3 claimground_lib.py validate  state.json
+python3 claimground_lib.py fetch     state.json [--cache-dir dir] [--dom] [--refresh]
+python3 claimground_lib.py verify    state.json [--cache-dir dir] [--strict]
 python3 claimground_lib.py close     state.json [--record]
 python3 claimground_lib.py plan      state.json [--apply]
 python3 claimground_lib.py fill      state.json <spec_id> <prose.txt>
 python3 claimground_lib.py check     state.json <spec_id> [--accept]
 python3 claimground_lib.py verdict   state.json
-python3 claimground_lib.py render    state.json <out.html>
+python3 claimground_lib.py render    state.json <out.html> [--cache-dir dir]
 python3 claimground_lib.py argdown   state.json <out.argdown>
 python3 claimground_lib.py map       state.json <out.svg> [--mobile]
 python3 claimground_lib.py replay    state.json <out.html> [--mobile]

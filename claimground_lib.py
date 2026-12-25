@@ -10,12 +10,14 @@ The LOGIC layer is pure: plain state dict, append-only writes, no I/O.
 The CLI operates on a state.json file:
 
     python3 claimground_lib.py validate  state.json
+    python3 claimground_lib.py fetch     state.json [--cache-dir dir] [--dom] [--refresh]
+    python3 claimground_lib.py verify    state.json [--cache-dir dir] [--strict]
     python3 claimground_lib.py close     state.json [--record]
     python3 claimground_lib.py plan      state.json [--apply]
     python3 claimground_lib.py fill      state.json <spec_id> <prose.txt>
     python3 claimground_lib.py check     state.json <spec_id> [--accept]
     python3 claimground_lib.py verdict   state.json
-    python3 claimground_lib.py render    state.json <out.html>
+    python3 claimground_lib.py render    state.json <out.html> [--cache-dir dir]
     python3 claimground_lib.py argdown   state.json <out.argdown>
     python3 claimground_lib.py map       state.json <out.svg> [--mobile]
     python3 claimground_lib.py replay    state.json <out.html> [--mobile]
@@ -62,6 +64,7 @@ two-phase model feel right driven by hand). Stdlib only.
 """
 
 import ast
+import hashlib
 import html
 import json
 import operator
@@ -807,6 +810,323 @@ def validate(state):
 
 
 # =====================================================================
+# CACHE & VERIFY  (archive raw sources + verify quotes in cached bytes)
+# =====================================================================
+
+_WALLED_SIGNATURES = (
+    "access denied",
+    "request blocked",
+    "403 forbidden",
+    "verify you are human",
+    "enable javascript and cookies",
+    "just a moment...",
+    "bot protection",
+    "attention required! | cloudflare",
+)
+
+
+def _norm_cache_text(raw):
+    s = re.sub(r"<!--.*?-->", " ", str(raw or ""), flags=re.S)
+    s = re.sub(r"<(script|style|noscript)\b[^>]*>.*?</\1>", " ", s, flags=re.I | re.S)
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = html.unescape(s)
+    s = (s.replace("\u2018", "'").replace("\u2019", "'")
+         .replace("\u201c", '"').replace("\u201d", '"')
+         .replace("\u2013", "-").replace("\u2014", "-")
+         .replace("\u00a0", " "))
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def _match_quote_in_text(quote, corpus_norm):
+    q = _norm_cache_text(quote)
+    if not q:
+        return "NO_QUOTE", None
+    if q in corpus_norm:
+        return "EXACT", None
+    # Quotes joined across adjacent list items or elided sections via '; ' or '...'
+    parts = [p.strip(" ,;:") for p in re.split(r"\s*(?:;|\.\.\.|\u2026)\s*", q) if p.strip(" ,;:")]
+    if len(parts) >= 2 and all(len(p) >= 3 for p in parts):
+        pos = 0
+        for p in parts:
+            idx = corpus_norm.find(p, pos)
+            if idx < 0:
+                return "DRIFTED", p
+            pos = idx + len(p)
+        return "SEGMENTED", None
+    return "DRIFTED", q[:90]
+
+
+def _looks_walled(status, text_norm):
+    if status in (401, 403, 429, 451):
+        return True
+    if len(text_norm) < 4000:
+        for sig in _WALLED_SIGNATURES:
+            if sig in text_norm:
+                return True
+    return False
+
+
+def _slugify_ref(text, max_len=36):
+    s = re.sub(r"[^a-z0-9]+", "-", str(text or "").lower()).strip("-")
+    return (s[:max_len].rstrip("-")) or "source"
+
+
+def _discover_cache_files(cache_dir):
+    """Find cached source artifacts by index.json or <sid>-* / <sid>.* prefix."""
+    cdir = Path(cache_dir)
+    if not cdir.exists() or not cdir.is_dir():
+        return {}
+    idx_meta = {}
+    idx_path = cdir / "index.json"
+    if idx_path.exists():
+        try:
+            data = json.loads(idx_path.read_text(encoding="utf-8"))
+            for item in data.get("sources", []):
+                if item.get("id"):
+                    idx_meta[item["id"]] = item
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    found = {}
+    for p in sorted(cdir.iterdir()):
+        if not p.is_file() or p.name == "index.json":
+            continue
+        m = re.match(r"^([a-z]+\d+)(?:[-.].*)?$", p.name, re.I)
+        if not m:
+            continue
+        sid = m.group(1)
+        rec = found.setdefault(sid, {"files": [], "primary": None, "dom": None})
+        rec["files"].append(p)
+        if p.name.endswith(".dom.txt"):
+            rec["dom"] = p
+        elif rec["primary"] is None or p.suffix.lower() in (".html", ".htm"):
+            rec["primary"] = p
+
+    out = {}
+    for sid, rec in found.items():
+        primary = rec["primary"] or rec["files"][0]
+        raw_bytes = primary.read_bytes()
+        raw_text = raw_bytes.decode("utf-8", errors="replace")
+        norm_text = _norm_cache_text(raw_text)
+        dom_text = ""
+        if rec["dom"] and rec["dom"].exists():
+            dom_text = _norm_cache_text(rec["dom"].read_text(encoding="utf-8", errors="replace"))
+        meta = idx_meta.get(sid, {})
+        status = meta.get("status")
+        out[sid] = {
+            "file": primary.name,
+            "path": str(primary),
+            "dom_file": rec["dom"].name if rec["dom"] else None,
+            "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+            "bytes": len(raw_bytes),
+            "status": status,
+            "walled": bool(meta.get("walled")) or _looks_walled(status, norm_text),
+            "norm_text": norm_text,
+            "dom_norm_text": dom_text,
+        }
+    return out
+
+
+def _fetch_dom_playwright(url, timeout_ms=25000):
+    """Optional headless-DOM fallback for JS-rendered pages (FIXES-0.0.2 #8)."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return None
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            page = browser.new_page()
+            page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+            page.wait_for_timeout(1200)
+            text = page.evaluate("() => (document.body && document.body.innerText) || ''")
+            return text
+        except Exception:
+            return None
+        finally:
+            browser.close()
+
+
+def fetch_sources(state, cache_dir, refresh=False, use_dom=False, timeout=20):
+    """Archive every source URL in state into cache_dir with SHA-256 receipts,
+    HTTP block detection (WALLED), and optional Playwright headless-DOM text
+    fallback for JS-heavy pages."""
+    import urllib.error
+    import urllib.request
+
+    cdir = Path(cache_dir)
+    cdir.mkdir(parents=True, exist_ok=True)
+    existing = _discover_cache_files(cdir)
+    index_rows = {}
+    idx_path = cdir / "index.json"
+    if idx_path.exists():
+        try:
+            for item in json.loads(idx_path.read_text(encoding="utf-8")).get("sources", []):
+                if item.get("id"):
+                    index_rows[item["id"]] = item
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    fetched, skipped, walled, errors = [], [], [], []
+    ua = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+          "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+
+    for s in state["sources"]:
+        sid = s["id"]
+        url = s.get("url")
+        if not url:
+            skipped.append({"source": sid, "reason": "no url"})
+            continue
+        if not refresh and sid in existing:
+            ex = existing[sid]
+            index_rows[sid] = {
+                "id": sid, "url": url, "file": ex["file"],
+                "dom_file": ex["dom_file"], "sha256": ex["sha256"],
+                "bytes": ex["bytes"], "status": ex["status"],
+                "walled": ex["walled"], "fetched_at": index_rows.get(sid, {}).get("fetched_at", date.today().isoformat()),
+            }
+            skipped.append({"source": sid, "file": ex["file"], "reason": "cached"})
+            continue
+
+        slug = _slugify_ref(s.get("ref", sid))
+        fname = "%s-%s.html" % (sid, slug)
+        fpath = cdir / fname
+        status, raw_bytes = None, b""
+        try:
+            req = urllib.request.Request(url, headers={
+                "User-Agent": ua,
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "en-US,en;q=0.9",
+            })
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                status = getattr(resp, "status", 200)
+                raw_bytes = resp.read()
+        except urllib.error.HTTPError as err:
+            status = err.code
+            try:
+                raw_bytes = err.read()
+            except Exception:
+                raw_bytes = str(err).encode("utf-8", errors="replace")
+        except Exception as exc:
+            errors.append({"source": sid, "url": url, "error": str(exc)})
+            continue
+
+        fpath.write_bytes(raw_bytes)
+        raw_text = raw_bytes.decode("utf-8", errors="replace")
+        norm_text = _norm_cache_text(raw_text)
+        is_walled = _looks_walled(status, norm_text)
+
+        dom_file = None
+        needs_dom = use_dom or (
+            status == 200 and not is_walled
+            and len(norm_text) < 250 and "<script" in raw_text.lower()
+        )
+        if needs_dom:
+            dom_txt = _fetch_dom_playwright(url)
+            if dom_txt and dom_txt.strip():
+                dom_name = "%s-%s.dom.txt" % (sid, slug)
+                (cdir / dom_name).write_text(dom_txt, encoding="utf-8")
+                dom_file = dom_name
+
+        sha = hashlib.sha256(raw_bytes).hexdigest()
+        rec = {
+            "id": sid, "url": url, "file": fname, "dom_file": dom_file,
+            "status": status, "sha256": sha, "bytes": len(raw_bytes),
+            "walled": is_walled, "fetched_at": date.today().isoformat(),
+        }
+        index_rows[sid] = rec
+        if is_walled:
+            walled.append({"source": sid, "status": status, "file": fname,
+                           "suggested_grade": "WALLED"})
+        fetched.append(rec)
+
+    ordered = [index_rows[s["id"]] for s in state["sources"] if s["id"] in index_rows]
+    idx_path.write_text(
+        json.dumps({"version": VERSION, "sources": ordered}, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return {
+        "cache_dir": str(cdir),
+        "fetched": fetched,
+        "skipped": skipped,
+        "walled": walled,
+        "errors": errors,
+    }
+
+
+def verify_cache(state, cache_dir):
+    """Mechanically verify every recorded quote in state against the cached
+    source bytes in cache_dir (HTML + optional headless-DOM text dump)."""
+    cached = _discover_cache_files(cache_dir)
+    checks = []
+    counts = {"exact": 0, "segmented": 0, "drifted": 0,
+              "missing_cache": 0, "walled_cache": 0, "no_quote": 0}
+
+    def check_item(kind, claim, sid, quote):
+        c = cached.get(sid)
+        if not c:
+            counts["missing_cache"] += 1
+            checks.append({"kind": kind, "claim": claim, "source": sid,
+                           "status": "MISSING_CACHE", "ok": False})
+            return
+        if not (quote or "").strip():
+            counts["no_quote"] += 1
+            checks.append({"kind": kind, "claim": claim, "source": sid,
+                           "status": "NO_QUOTE", "ok": True,
+                           "file": c["file"], "sha256": c["sha256"][:12]})
+            return
+        if c["walled"]:
+            counts["walled_cache"] += 1
+            checks.append({"kind": kind, "claim": claim, "source": sid,
+                           "status": "WALLED_CACHE", "ok": False,
+                           "file": c["file"], "sha256": c["sha256"][:12]})
+            return
+        status, miss = _match_quote_in_text(quote, c["norm_text"])
+        via = c["file"]
+        if status == "DRIFTED" and c["dom_norm_text"]:
+            dom_st, dom_miss = _match_quote_in_text(quote, c["dom_norm_text"])
+            if dom_st in ("EXACT", "SEGMENTED"):
+                status, miss, via = dom_st, dom_miss, c["dom_file"]
+        key = status.lower()
+        counts[key] = counts.get(key, 0) + 1
+        rec = {
+            "kind": kind, "claim": claim, "source": sid, "status": status,
+            "ok": status in ("EXACT", "SEGMENTED"),
+            "file": via, "sha256": c["sha256"][:12],
+        }
+        if miss:
+            rec["missing_segment"] = miss
+        checks.append(rec)
+
+    for e in state["edges"]:
+        if e.get("kind") == "ground":
+            check_item("ground", e["claim"], e["source"], e.get("quote", ""))
+    for g in state["grades"]:
+        if g.get("grade") == "SAYS_OTHERWISE" and g.get("quote"):
+            check_item("grade", g.get("claim", "*"), g["source"], g["quote"])
+
+    sources_summary = {
+        sid: {
+            "file": c["file"],
+            "dom_file": c["dom_file"],
+            "sha256": c["sha256"][:12],
+            "bytes": c["bytes"],
+            "walled": c["walled"],
+        }
+        for sid, c in cached.items()
+    }
+    return {
+        "ok": counts["drifted"] == 0 and counts["walled_cache"] == 0,
+        "strict_ok": (counts["drifted"] == 0 and counts["walled_cache"] == 0
+                      and counts["missing_cache"] == 0),
+        "cache_dir": str(cache_dir),
+        "counts": counts,
+        "sources": sources_summary,
+        "checks": checks,
+    }
+
+
+# =====================================================================
 # RENDER  (state -> one self-contained scannable page + copy-all text)
 # =====================================================================
 
@@ -1293,11 +1613,14 @@ if (typeof TIMELINE !== 'undefined' && map && rroot) {
     d.textContent = s; return d.innerHTML; };
   function capTone(st) {
     if (st.k === 'BROKEN' || st.k === 'HOLE' || st.k === 'GATE'
+        || (st.k === 'GROUND' && st.cap.includes('SAYS_OTHERWISE'))
         || (st.k === 'VERDICT' && st.cap.startsWith('REFUTED'))) return 'cap-bad';
-    if (st.k === 'CLOSE' || st.k === 'ACCEPT'
+    if (st.k === 'CLOSE' || st.k === 'ACCEPT' || st.k === 'COMPOSE'
+        || (st.k === 'GROUND' && st.cap.includes('LIVE'))
         || (st.k === 'VERDICT' && st.cap.startsWith('SUPPORTED'))) return 'cap-ok';
     if (st.k === 'COMPUTE') return 'cap-drv';
-    if (st.k === 'ATTACK' || st.k === 'VERDICT') return 'cap-mid';
+    if (st.k === 'ATTACK' || st.k === 'VERDICT'
+        || (st.k === 'GROUND' && st.cap.includes('WALLED'))) return 'cap-mid';
     return '';
   }
   function drawCap(st) {
@@ -2103,7 +2426,8 @@ def _replay_steps(state, compact=False):
     """Timeline of the run for the animated replay: the pipeline's
     canonical order (intake, register, decompose, ground, close, compose)
     enriched with the trail's own notes where they exist. Pass compact=True
-    for crisp 1-2 line headlines tuned for mobile viewing."""
+    for high-signal mobile beats (grouped registration, combined attach+grade
+    per source, summarized phase-2 compose) so every frame moves the map."""
     steps = []
 
     def S(kind, cap, show=(), cls=(), focus=()):
@@ -2114,21 +2438,136 @@ def _replay_steps(state, compact=False):
         S("VERDICT", verdict(state))
         return steps
     root = state["nodes"][0]
+    gmap = {"LIVE": "live", "WALLED": "walled",
+            "SAYS_OTHERWISE": "so", "DEAD": "dead"}
+
     if compact:
         S("INTAKE", 'Hypothesis: "%s"' % _clip_line(root["text"], 110),
           show=["mn-" + root["id"]], focus=["mn-" + root["id"]])
-    else:
-        S("INTAKE", 'One falsifiable sentence: "%s". A reader can disagree; '
-          'the run may now begin.' % root["text"],
-          show=["mn-" + root["id"]], focus=["mn-" + root["id"]])
-    for s in state["sources"]:
-        if compact:
-            cap = "Registered %s: %s (ungraded)" % (
-                s["id"], _short_source_ref(s["ref"], max_chars=46))
+        queue, seen = [root["id"]], {root["id"]}
+        while queue:
+            c = queue.pop(0)
+            for k in need_children(state, c):
+                if k in seen:
+                    continue
+                seen.add(k)
+                queue.append(k)
+                S("DECOMPOSE", '%s needs %s: "%s"' % (c, k, _clip_line(node(state, k)["text"], 90)),
+                  show=["me-%s-%s" % (c, k), "mn-" + k], focus=["mn-" + k])
+            for a in attackers_of(state, c):
+                if a in seen:
+                    continue
+                seen.add(a)
+                queue.append(a)
+                S("ATTACK", 'Objection %s vs %s: "%s"' % (a, c, _clip_line(node(state, a)["text"], 86)),
+                  show=["me-%s-%s" % (c, a), "mn-" + a], focus=["mn-" + a])
+        if state["linchpin"]:
+            lp = state["linchpin"][-1]
+            S("LINCHPIN", "%s marked LINCHPIN (load-bearing premise)." % lp,
+              cls=[["mn-" + lp, "n-linch"]], focus=["mn-" + lp])
+        if state["sources"]:
+            s_shows = ["mc-" + s["id"] for s in state["sources"]]
+            S("REGISTER", "Registered %d candidate source%s (ungraded)."
+              % (len(s_shows), "" if len(s_shows) == 1 else "s"),
+              show=s_shows, focus=s_shows)
+        # Group ground edges by source so each beat visibly wires + grades + lights cards
+        by_src, gcounts = {}, {}
+        for e in state["edges"]:
+            if e["kind"] == "ground":
+                gid = _ground_edge_id(gcounts, e["claim"], e["source"])
+                by_src.setdefault(e["source"], []).append((e["claim"], gid, e))
+        for s in state["sources"]:
+            sid = s["id"]
+            attached = by_src.get(sid, [])
+            rec = latest_grade_rec(state, sid)
+            g = rec.get("grade", "ungraded") if rec else None
+            if not attached and not g:
+                continue
+            show = [gid for _, gid, _ in attached]
+            cls = [["mc-" + sid, gmap.get(g, "dead")]] if g else []
+            live_claims, contra_claims, all_claims = [], [], []
+            for cid, _, _ in attached:
+                if cid not in all_claims:
+                    all_claims.append(cid)
+                cg = latest_grade(state, sid, cid)
+                if cg == "LIVE" and cid not in live_claims:
+                    live_claims.append(cid)
+                    cls.append(["mn-" + cid, "n-live"])
+                elif cg == "SAYS_OTHERWISE" and cid not in contra_claims:
+                    contra_claims.append(cid)
+            ref_s = _short_source_ref(s.get("ref", ""), max_chars=36)
+            if contra_claims:
+                cap = "%s (%s): SAYS_OTHERWISE on %s" % (sid, ref_s, ", ".join(contra_claims))
+            elif live_claims:
+                cap = "%s (%s): LIVE -> grounds %s" % (sid, ref_s, ", ".join(live_claims))
+            elif g == "WALLED":
+                cap = "%s (%s): WALLED (blocked; grounds nothing)" % (sid, ref_s)
+            elif all_claims:
+                cap = "%s (%s): %s on %s" % (sid, ref_s, g or "ungraded", ", ".join(all_claims))
+            else:
+                cap = "%s (%s): graded %s" % (sid, ref_s, g)
+            focus = ["mc-" + sid] + ["mn-" + cid for cid in all_claims]
+            S("GROUND", cap, show=show, cls=cls, focus=focus)
+        for h in state["holes"]:
+            S("HOLE", "%s declared HOLE: %s" % (h["claim"], _clip_line(h["why"], 82)),
+              cls=[["mn-" + h["claim"], "n-hole"]], focus=["mn-" + h["claim"]])
+        for n in state["nodes"]:
+            if n.get("kind") != "computed":
+                continue
+            cid = n["id"]
+            deriv = n.get("derivation") or {}
+            inputs = computed_inputs(state, cid)
+            has_expr, val, err = computed_eval(state, cid)
+            ev = (" -> ERROR: %s" % err if err is not None
+                  else " -> %s" % val) if has_expr else ""
+            cap = "%s (%s): %s%s" % (
+                cid, ", ".join(inputs), _clip_line(deriv.get("formula", ""), 60), ev)
+            show = ["md-%s-%s" % (cid, inp) for inp in inputs]
+            cls = [["mn-" + cid, "n-eval"]]
+            if _live_grounded(state, cid):
+                cls.append(["mn-" + cid, "n-live"])
+            S("COMPUTE", cap, show=show, cls=cls,
+              focus=["mn-" + cid] + ["mn-" + inp for inp in inputs])
+        res = try_close(state)
+        if res[0] == "CLOSED":
+            S("CLOSE", "CLOSED: all premises grounded, objections answered, linchpin holds.",
+              cls=[["mn-" + root["id"], "n-eval"]], focus=["mn-" + root["id"]])
+        elif res[0] == "BROKEN":
+            need_par = {e["dst"]: e["src"] for e in state["edges"] if e["kind"] == "need"}
+            seen_dead, cur = {res[1]}, res[1]
+            cls = [["mn-" + res[1], "n-dead"]]
+            while cur in need_par and need_par[cur] not in seen_dead:
+                cls += [["me-%s-%s" % (need_par[cur], cur), "e-dead"],
+                        ["mn-" + need_par[cur], "n-dead"]]
+                seen_dead.add(need_par[cur])
+                cur = need_par[cur]
+            S("BROKEN", "BROKEN at %s (%s). Stopped before any prose." % (res[1], res[2]),
+              cls=cls, focus=["mn-" + res[1]])
+        done_specs = [t for t in state["trail"] if t.get("event") == "spec_done"]
+        if done_specs:
+            tot_sent = sum(int(t.get("extracted", 0)) for t in done_specs
+                           if str(t.get("extracted", "")).isdigit())
+            S("COMPOSE", "%d passage%s drafted & passed all 5 check layers (%d sentences traced)."
+              % (len(done_specs), "" if len(done_specs) == 1 else "s", tot_sent))
+        v = verdict(state)
+        if v.startswith("SUPPORTED"):
+            n_kids = len(need_children(state, root["id"]))
+            vcap = "%s · %d/%d premises live-grounded, linchpin holds." % (v, n_kids, n_kids)
+        elif v.startswith("REFUTED"):
+            vcap = "%s · Graph broke in phase 1 before any prose." % v
         else:
-            cap = ("%s: %s. Guess at what it might bear on: %s. "
-                   "Nothing trusted yet." % (s["id"], s["ref"], s.get("bears_on", "")))
-        S("REGISTER", cap, show=["mc-" + s["id"]], focus=["mc-" + s["id"]])
+            vcap = "%s · Burden of proof is not yet settled." % v
+        S("VERDICT", vcap)
+        return steps
+
+    # Full granular audit timeline (desktop interactive replay)
+    S("INTAKE", 'One falsifiable sentence: "%s". A reader can disagree; '
+      'the run may now begin.' % root["text"],
+      show=["mn-" + root["id"]], focus=["mn-" + root["id"]])
+    for s in state["sources"]:
+        S("REGISTER", "%s: %s. Guess at what it might bear on: %s. "
+          "Nothing trusted yet." % (s["id"], s["ref"], s.get("bears_on", "")),
+          show=["mc-" + s["id"]], focus=["mc-" + s["id"]])
     queue, seen = [root["id"]], {root["id"]}
     while queue:
         c = queue.pop(0)
@@ -2137,33 +2576,23 @@ def _replay_steps(state, compact=False):
                 continue
             seen.add(k)
             queue.append(k)
-            ktext = node(state, k)["text"]
-            cap = ('%s needs %s: "%s"' % (c, k, _clip_line(ktext, 92))
-                   if compact else
-                   'What must be true for %s to hold? %s: "%s"' % (c, k, ktext))
-            S("DECOMPOSE", cap,
+            S("DECOMPOSE", 'What must be true for %s to hold? %s: "%s"'
+              % (c, k, node(state, k)["text"]),
               show=["me-%s-%s" % (c, k), "mn-" + k], focus=["mn-" + k])
         for a in attackers_of(state, c):
             if a in seen:
                 continue
             seen.add(a)
             queue.append(a)
-            atext = node(state, a)["text"]
-            cap = ('Objection %s vs %s: "%s"' % (a, c, _clip_line(atext, 88))
-                   if compact else
-                   'Strongest case %s is false? %s: "%s". Attacks '
-                   'get grounded with the same rigor.' % (c, a, atext))
-            S("ATTACK", cap,
+            S("ATTACK", 'Strongest case %s is false? %s: "%s". Attacks '
+              'get grounded with the same rigor.'
+              % (c, a, node(state, a)["text"]),
               show=["me-%s-%s" % (c, a), "mn-" + a], focus=["mn-" + a])
     if state["linchpin"]:
         lp = state["linchpin"][-1]
-        cap = ("%s marked LINCHPIN (load-bearing premise)." % lp
-               if compact else
-               "%s is the leaf the whole claim leans on hardest. "
-               "It gets the strictest sourcing in the run." % lp)
-        S("LINCHPIN", cap, cls=[["mn-" + lp, "n-linch"]], focus=["mn-" + lp])
-    gmap = {"LIVE": "live", "WALLED": "walled",
-            "SAYS_OTHERWISE": "so", "DEAD": "dead"}
+        S("LINCHPIN", "%s is the leaf the whole claim leans on hardest. "
+          "It gets the strictest sourcing in the run." % lp,
+          cls=[["mn-" + lp, "n-linch"]], focus=["mn-" + lp])
     wa = [dict(t) for t in state["trail"] if t.get("event") == "work_across"]
     graded, sources_of, gcounts = set(), {}, {}
     for e in state["edges"]:
@@ -2171,14 +2600,9 @@ def _replay_steps(state, compact=False):
             continue
         cid, sid = e["claim"], e["source"]
         sources_of.setdefault(sid, []).append(cid)
-        if compact:
-            cap = "%s <- %s @ %s" % (cid, sid, _clip_line(e["locator"], 42))
-            if e.get("quote"):
-                cap += ' · "%s"' % _clip_line(e["quote"], 58)
-        else:
-            cap = "%s <- %s @ %s" % (cid, sid, e["locator"])
-            if e.get("quote"):
-                cap += '  ::  "%s"' % e["quote"]
+        cap = "%s <- %s @ %s" % (cid, sid, e["locator"])
+        if e.get("quote"):
+            cap += '  ::  "%s"' % e["quote"]
         cls = []
         if sid in graded and latest_grade(state, sid, cid) == "LIVE":
             cls.append(["mn-" + cid, "n-live"])
@@ -2189,16 +2613,10 @@ def _replay_steps(state, compact=False):
             graded.add(sid)
             rec = latest_grade_rec(state, sid)
             g = rec.get("grade", "ungraded")
-            if compact:
-                cap = "Graded %s: %s%s" % (
-                    sid, g, (" (%s)" % rec["date"]) if rec.get("date") else "")
-                if rec.get("note"):
-                    cap += " · " + _clip_line(rec["note"], 64)
-            else:
-                cap = "FETCH and read %s at the locator. Grade: %s%s." \
-                    % (sid, g, (", " + rec["date"]) if rec.get("date") else "")
-                if rec.get("note"):
-                    cap += " " + rec["note"]
+            cap = "FETCH and read %s at the locator. Grade: %s%s." \
+                % (sid, g, (", " + rec["date"]) if rec.get("date") else "")
+            if rec.get("note"):
+                cap += " " + rec["note"]
             cls = [["mc-" + sid, gmap.get(g, "dead")]]
             cls += [["mn-" + x, "n-live"] for x in sources_of[sid]
                     if latest_grade(state, sid, x) == "LIVE"]
@@ -2206,27 +2624,19 @@ def _replay_steps(state, compact=False):
         for t in wa:
             if t.get("source") == sid and not t.get("_used"):
                 t["_used"] = True
-                note = t.get("note", "")
-                cap = ("Checked %s across graph: %s" % (sid, _clip_line(note, 78))
-                       if compact else
-                       "%s is tested against everything it could touch. %s"
-                       % (sid, note))
-                S("WORK-ACROSS", cap, focus=["mc-" + sid])
+                S("WORK-ACROSS", "%s is tested against everything it "
+                  "could touch. %s" % (sid, t.get("note", "")),
+                  focus=["mc-" + sid])
     for s in state["sources"]:
         if s["id"] not in graded and latest_grade_rec(state, s["id"]):
             rec = latest_grade_rec(state, s["id"])
             g = rec.get("grade", "ungraded")
-            note = _clip_line(rec.get("note", ""), 64) if compact else rec.get("note", "")
-            cap = ("Graded %s: %s%s" % (s["id"], g, (" · " + note) if note else "")
-                   if compact else "GRADE %s: %s. %s" % (s["id"], g, note))
+            cap = "GRADE %s: %s. %s" % (s["id"], g, rec.get("note", ""))
             S("GRADE", cap, cls=[["mc-" + s["id"], gmap.get(g, "dead")]],
               focus=["mc-" + s["id"]])
     for h in state["holes"]:
-        cap = ("%s declared HOLE: %s" % (h["claim"], _clip_line(h["why"], 82))
-               if compact else
-               "%s cannot be grounded, and that is declared, not "
-               "papered over: %s" % (h["claim"], h["why"]))
-        S("HOLE", cap,
+        S("HOLE", "%s cannot be grounded, and that is declared, not "
+          "papered over: %s" % (h["claim"], h["why"]),
           cls=[["mn-" + h["claim"], "n-hole"]], focus=["mn-" + h["claim"]])
     for n in state["nodes"]:
         if n.get("kind") != "computed":
@@ -2237,11 +2647,8 @@ def _replay_steps(state, compact=False):
         has_expr, val, err = computed_eval(state, cid)
         ev = (" -> ERROR: %s" % err if err is not None
               else " -> %s" % val) if has_expr else ""
-        cap = ("%s (%s): %s%s" % (
-            cid, ", ".join(inputs), _clip_line(deriv.get("formula", ""), 60), ev)
-               if compact else
-               "%s derived from %s: %s%s" % (
-            cid, ", ".join(inputs), deriv.get("formula", ""), ev))
+        cap = "%s derived from %s: %s%s" % (
+            cid, ", ".join(inputs), deriv.get("formula", ""), ev)
         show = ["md-%s-%s" % (cid, inp) for inp in inputs]
         cls = [["mn-" + cid, "n-eval"]]
         if _live_grounded(state, cid):
@@ -2250,13 +2657,10 @@ def _replay_steps(state, compact=False):
           focus=["mn-" + cid] + ["mn-" + inp for inp in inputs])
     res = try_close(state)
     if res[0] == "CLOSED":
-        cap = ("CLOSED: all premises grounded, objections answered, linchpin holds."
-               if compact else
-               "try_close walks the six-step rule: nothing floating, "
-               "no hole on the need-chain, no source says otherwise, no attack "
-               "standing, linchpin held. CLOSED. The verdict is settled before "
-               "any prose exists.")
-        S("CLOSE", cap,
+        S("CLOSE", "try_close walks the six-step rule: nothing floating, "
+          "no hole on the need-chain, no source says otherwise, no attack "
+          "standing, linchpin held. CLOSED. The verdict is settled before "
+          "any prose exists.",
           cls=[["mn-" + root["id"], "n-eval"]], focus=["mn-" + root["id"]])
     elif res[0] == "BROKEN":
         need_par = {e["dst"]: e["src"] for e in state["edges"]
@@ -2268,40 +2672,25 @@ def _replay_steps(state, compact=False):
                     ["mn-" + need_par[cur], "n-dead"]]
             seen_dead.add(need_par[cur])
             cur = need_par[cur]
-        cap = ("BROKEN at %s (%s). Stopped before any prose." % (res[1], res[2])
-               if compact else
-               "try_close: BROKEN(%s, %s). The run ends here, before "
-               "any prose. A dead claim costs research, never a manuscript."
-               % (res[1], res[2]))
-        S("BROKEN", cap, cls=cls, focus=["mn-" + res[1]])
+        S("BROKEN", "try_close: BROKEN(%s, %s). The run ends here, before "
+          "any prose. A dead claim costs research, never a manuscript."
+          % (res[1], res[2]), cls=cls, focus=["mn-" + res[1]])
     for t in state["trail"]:
         ev = t.get("event")
         if ev == "materialize":
-            cap = ("Planned passage %s (%s)." % (t["spec"], t["address"])
-                   if compact else
-                   "Passage %s planned and bound to %s. Objections and "
-                   "the linchpin always get their own passage."
-                   % (t["spec"], t["address"]))
-            S("PLAN", cap)
+            S("PLAN", "Passage %s planned and bound to %s. Objections and "
+              "the linchpin always get their own passage."
+              % (t["spec"], t["address"]))
         elif ev == "fill":
-            cap = ("Drafted %s (%s words)." % (t["spec"], t.get("words", "?"))
-                   if compact else
-                   "Prose written into %s (%s words). The writer writes; "
-                   "the graph waits." % (t["spec"], t.get("words", "?")))
-            S("FILL", cap)
+            S("FILL", "Prose written into %s (%s words). The writer writes; "
+              "the graph waits." % (t["spec"], t.get("words", "?")))
         elif ev == "check_failed":
             S("GATE", "%s rejected: %s"
-              % (t.get("spec", "?"),
-                 _clip_line(t.get("note", "named failures; redo"), 84) if compact
-                 else t.get("note", "named failures; redo")))
+              % (t.get("spec", "?"), t.get("note", "named failures; redo")))
         elif ev == "spec_done":
-            cap = ("%s passed all 5 check layers (%s sentence(s) traced)."
-                   % (t["spec"], t.get("extracted", "?"))
-                   if compact else
-                   "%s passes every layer of the check "
-                   "(%s checkable sentence(s) all traced to the graph)."
-                   % (t["spec"], t.get("extracted", "?")))
-            S("ACCEPT", cap)
+            S("ACCEPT", "%s passes every layer of the check "
+              "(%s checkable sentence(s) all traced to the graph)."
+              % (t["spec"], t.get("extracted", "?")))
     v = verdict(state)
     if v.startswith("SUPPORTED"):
         n_kids = len(need_children(state, root["id"]))
@@ -2671,7 +3060,7 @@ def to_argdown(state):
     return "\n".join(lines) + "\n"
 
 
-def render(state, out_path):
+def render(state, out_path, cache_dir=None):
     v = verdict(state)
     vclass = v.split("(")[0]
     close_res = try_close(state)
@@ -2679,6 +3068,15 @@ def render(state, out_path):
     meta = state.get("meta") or {}
     stamp = meta.get("date") or date.today().isoformat()
     title = meta.get("title") or root["text"]
+
+    vcache = None
+    if cache_dir and Path(cache_dir).exists():
+        vcache = verify_cache(state, cache_dir)
+    vcheck_map = {}
+    if vcache:
+        for ch in vcache["checks"]:
+            if ch["kind"] == "ground":
+                vcheck_map[(ch["source"], ch["claim"])] = ch
 
     rsteps = _replay_steps(state)
 
@@ -2816,11 +3214,20 @@ def render(state, out_path):
                 ctxt = (" [%s]" % cg) if cg != g else ""
                 q = (' <blockquote>"%s"</blockquote>' % _esc(e["quote"])
                      if e.get("quote") else "")
-                atts_html.append("<a href='#claim-%s'>%s</a> @ %s%s%s"
+                vbadge, vtxt = "", ""
+                vc = vcheck_map.get((s["id"], e["claim"]))
+                if vc and e.get("quote"):
+                    if vc["ok"]:
+                        vbadge = " <span class='badge live' title='Quote verified in cached bytes (%s)'>bytes verified</span>" % _esc(vc.get("file", ""))
+                        vtxt = " [bytes verified]"
+                    elif vc["status"] == "DRIFTED":
+                        vbadge = " <span class='badge so' title='Segment not found verbatim in cached bytes'>quote drift</span>"
+                        vtxt = " [quote drift]"
+                atts_html.append("<a href='#claim-%s'>%s</a> @ %s%s%s%s"
                                  % (_esc(e["claim"]), _esc(e["claim"]),
-                                    _esc(e["locator"]), cbadge, q))
-                atts_txt.append("%s @ %s%s%s"
-                                % (e["claim"], e["locator"], ctxt,
+                                    _esc(e["locator"]), cbadge, vbadge, q))
+                atts_txt.append("%s @ %s%s%s%s"
+                                % (e["claim"], e["locator"], ctxt, vtxt,
                                    (' :: "%s"' % e["quote"]) if e.get("quote") else ""))
         cls = _BADGE_CLS.get(g, "dead")
         grec = latest_grade_rec(state, s["id"])
@@ -2829,6 +3236,11 @@ def render(state, out_path):
             gcell += "<span class='gdate'>graded %s</span>" % _esc(grec["date"])
         if grec.get("note"):
             gcell += "<span class='gdate'>%s</span>" % _esc(grec["note"])
+        cinfo = vcache["sources"].get(s["id"]) if vcache else None
+        if cinfo:
+            dom_tag = " + DOM" if cinfo.get("dom_file") else ""
+            gcell += "<span class='gdate'>cached · sha256:%s%s</span>" % (
+                _esc(cinfo["sha256"]), _esc(dom_tag))
         src_rows.append("<tr id='src-%s'><td class='mono'>%s</td><td>%s</td>"
                         "<td>%s</td><td>%s</td></tr>"
                         % (_esc(s["id"]), _esc(s["id"]), ref, gcell,
@@ -2836,6 +3248,8 @@ def render(state, out_path):
         gtxt = g + ((", graded " + grec["date"]) if grec.get("date") else "")
         if grec.get("note"):
             gtxt += "; " + grec["note"]
+        if cinfo:
+            gtxt += "; cached sha256:" + cinfo["sha256"]
         src_txt.append("%s. %s [%s]%s" % (s["id"], s["ref"] +
                        ((" <" + s["url"] + ">") if s.get("url") else ""), gtxt,
                        ("\n    " + "\n    ".join(atts_txt)) if atts_txt else ""))
@@ -2989,6 +3403,18 @@ def _out(obj):
     print(json.dumps(obj, indent=2, ensure_ascii=False))
 
 
+def _pop_flag_val(args, flag, default=None):
+    out, val, i = [], default, 0
+    while i < len(args):
+        if args[i] == flag and i + 1 < len(args):
+            val = args[i + 1]
+            i += 2
+        else:
+            out.append(args[i])
+            i += 1
+    return val, out
+
+
 def main(argv):
     if len(argv) < 3:
         print(__doc__)
@@ -3006,6 +3432,17 @@ def main(argv):
         ok = all(c["ok"] for c in checks)
         _out({"ok": ok, "checks": checks})
         return 0 if ok else 1
+    elif cmd == "fetch":
+        cdir, rem = _pop_flag_val(rest, "--cache-dir", str(Path(path).parent / "cache"))
+        res = fetch_sources(state, cdir, refresh="--refresh" in rem, use_dom="--dom" in rem)
+        _out(res)
+        return 1 if res["errors"] else 0
+    elif cmd == "verify":
+        cdir, rem = _pop_flag_val(rest, "--cache-dir", str(Path(path).parent / "cache"))
+        strict = "--strict" in rem
+        res = verify_cache(state, cdir)
+        _out(res)
+        return 0 if (res["strict_ok"] if strict else res["ok"]) else 1
     elif cmd == "close":
         res = try_close(state)
         if res[0] == "BROKEN" and "--record" in rest:
@@ -3095,11 +3532,15 @@ def main(argv):
     elif cmd == "verdict":
         _out({"verdict": verdict(state), "judgments": judgment_stats(state)})
     elif cmd == "render":
-        if not rest:
-            _out({"error": "usage: render state.json <out.html>"})
+        cdir, rem = _pop_flag_val(rest, "--cache-dir", None)
+        if not rem:
+            _out({"error": "usage: render state.json <out.html> [--cache-dir dir]"})
             return 1
-        out = render(state, rest[0])
-        _out({"written": str(out), "verdict": verdict(state)})
+        auto_cache = Path(path).parent / "cache"
+        use_cache = cdir or (str(auto_cache) if auto_cache.exists() else None)
+        out = render(state, rem[0], cache_dir=use_cache)
+        _out({"written": str(out), "verdict": verdict(state),
+              "cache_verified": bool(use_cache)})
     elif cmd == "argdown":
         if not rest:
             _out({"error": "usage: argdown state.json <out.argdown>"})

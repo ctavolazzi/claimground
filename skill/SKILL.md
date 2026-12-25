@@ -96,11 +96,14 @@ flip the verdict, and the run path. Keep it short; the page carries detail.
 
 ```
 LIB=~/Code/claimground/claimground_lib.py
-python3 $LIB validate state.json          # sanity-check the hand-built graph
-python3 $LIB close    state.json --record # CLOSED | OPEN(floating) | BROKEN -> REFUTED
-python3 $LIB plan     state.json --apply  # cut + bind passages (needs CLOSED)
+python3 $LIB validate state.json                     # sanity-check the hand-built graph
+python3 $LIB fetch    state.json [--dom]             # archive sources + SHA-256 + optional DOM fallback
+python3 $LIB verify   state.json [--strict]          # mechanically check quotes against cached bytes
+python3 $LIB close    state.json --record            # CLOSED | OPEN(floating) | BROKEN -> REFUTED
+python3 $LIB plan     state.json --apply             # cut + bind passages (needs CLOSED)
 python3 $LIB fill     state.json p1 prose.txt
 python3 $LIB check    state.json p1 --accept
 python3 $LIB verdict  state.json
-python3 $LIB render   state.json report.html
+python3 $LIB render   state.json report.html         # auto-embeds cache verification badges if cache/ exists
+python3 $LIB gif      state.json replay.gif --mobile # mobile-readable portrait beat-paced GIF
 ```

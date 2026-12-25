@@ -519,11 +519,14 @@ if (typeof TIMELINE !== 'undefined' && map && rroot) {
     d.textContent = s; return d.innerHTML; };
   function capTone(st) {
     if (st.k === 'BROKEN' || st.k === 'HOLE' || st.k === 'GATE'
+        || (st.k === 'GROUND' && st.cap.includes('SAYS_OTHERWISE'))
         || (st.k === 'VERDICT' && st.cap.startsWith('REFUTED'))) return 'cap-bad';
-    if (st.k === 'CLOSE' || st.k === 'ACCEPT'
+    if (st.k === 'CLOSE' || st.k === 'ACCEPT' || st.k === 'COMPOSE'
+        || (st.k === 'GROUND' && st.cap.includes('LIVE'))
         || (st.k === 'VERDICT' && st.cap.startsWith('SUPPORTED'))) return 'cap-ok';
     if (st.k === 'COMPUTE') return 'cap-drv';
-    if (st.k === 'ATTACK' || st.k === 'VERDICT') return 'cap-mid';
+    if (st.k === 'ATTACK' || st.k === 'VERDICT'
+        || (st.k === 'GROUND' && st.cap.includes('WALLED'))) return 'cap-mid';
     return '';
   }
   function drawCap(st) {

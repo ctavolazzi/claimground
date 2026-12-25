@@ -54,6 +54,15 @@ No speculative features.
    pages may not contain their rendered text server-side; a headless-DOM
    dump fallback would close that gap. WebFetch reading digests are not
    themselves archived.
+
+   SHIPPED in 0.0.10: `fetch` archives every source URL into `cache/` with
+   SHA-256 receipts (`cache/index.json`), automatic HTTP 401/403/429/451
+   and bot-block `WALLED` detection, and automatic Playwright headless-DOM
+   text fallback (`*.dom.txt`) for JS-heavy shells (`--dom` forces it);
+   `verify` mechanically verifies every recorded `ground` and
+   `SAYS_OTHERWISE` quote against the cached HTML + DOM bytes (catching
+   quote drift with non-zero exit), and `render` surfaces SHA-256 and
+   `bytes verified` / `quote drift` receipts in the Sources table.
 9. **Map threshold on real prose: now measured** (robot-cost-gap run,
    2026-08-04). A deliberate natural-prose probe of p1 had ALL FOUR
    sentences rejected at threshold 0.6 despite carrying every sourced
