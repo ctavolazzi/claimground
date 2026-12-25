@@ -180,7 +180,20 @@ class TestValidateAndClose(unittest.TestCase):
         self.assertFalse(cg._live_grounded(st, "c3"))
         self.assertEqual(cg.try_close(st), ("BROKEN", "c3", "source contradicts"))
 
-        # Re-grading (s1, c3) to LIVE clears the contradiction
+        # Source-wide LIVE appended after claim-specific SAYS_OTHERWISE does NOT erase contradiction
+        st["grades"].append({"source": "s1", "grade": "LIVE"})
+        self.assertEqual(cg.latest_grade(st, "s1", "c3"), "SAYS_OTHERWISE")
+        self.assertEqual(cg._contradicted(st, "c3"), "s1")
+
+        # Dual-testimony Sources table annotates per-claim grade when it differs from source-wide grade
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "dual.html"
+            cg.render(st, out)
+            html_out = out.read_text(encoding="utf-8")
+            self.assertIn("<a href='#claim-c3'>c3</a> @ p2 <span class='badge so'>SAYS_OTHERWISE</span>", html_out)
+            self.assertIn("c3 @ p2 [SAYS_OTHERWISE]", html_out)
+
+        # Explicit claim-scoped re-grade to LIVE clears the contradiction
         st["grades"].append({"source": "s1", "grade": "LIVE", "claim": "c3"})
         self.assertIsNone(cg._contradicted(st, "c3"))
         self.assertEqual(cg.try_close(st), ("CLOSED",))
@@ -191,10 +204,12 @@ class TestValidateAndClose(unittest.TestCase):
         st["grades"].append({"source": "s1", "grade": "DEAD"})
         self.assertIsNone(cg._contradicted(st, "c3"))
 
-    def test_validate_checks_grade_claim_ids(self):
+    def test_validate_rejects_attack_cycle_and_unknown_grade_claim(self):
         st = _minimal_closed_state()
+        st["edges"].append({"kind": "attack", "src": "c2", "dst": "c1"})
         st["grades"].append({"source": "s1", "grade": "LIVE", "claim": "c999"})
         checks = {c["check"]: c for c in cg.validate(st)}
+        self.assertFalse(checks["edges.acyclic"]["ok"])
         self.assertFalse(checks["grades.wellformed"]["ok"])
 
 
@@ -233,6 +248,11 @@ class TestFiveLayerCheck(unittest.TestCase):
         self.assertTrue(an["mapping"]["c1"])
         self.assertTrue(an["mapping"]["c3"])
 
+        # Short synonym aliases cannot double-count to spoof an incomplete claim
+        st["nodes"][2]["aliases"] = ["retails", "lists", "trades"]
+        an_pad = cg.analyze(st, "Sells retails lists trades.", ["c3"])
+        self.assertEqual(an_pad["mapping"]["c3"], [])
+
         # Fused sentence expressing two claims maps to both
         an_fused = cg.analyze(
             st,
@@ -253,7 +273,7 @@ class TestFiveLayerCheck(unittest.TestCase):
         uncovered = [c for c in ["c1", "c3"] if not an["mapping"][c]]
         self.assertEqual(uncovered, ["c1"])
 
-    def test_layer5_numerals_ignore_src_pointers_and_identifiers(self):
+    def test_layer5_numerals_strip_src_pointers_but_catch_version_drift(self):
         st = self._planned_state()
         st["nodes"][1]["text"] = "FarmBot v18 sells for $10"
         text = "FarmBot v18 sells for $10 [src:s1]."
@@ -262,12 +282,19 @@ class TestFiveLayerCheck(unittest.TestCase):
         self.assertEqual(num_bad, [])
         self.assertEqual(quote_bad, [])
 
-        # Drifted numeral is caught
+        # Drifted price is caught
         drifted = "FarmBot v18 sells for $12 [src:s1]."
         an_drift = cg.analyze(st, drifted, ["c2"])
         num_bad, _ = cg.custody_checks(st, an_drift, ["c2"])
         self.assertEqual(len(num_bad), 1)
         self.assertIn("12", num_bad[0])
+
+        # Drifted model/version number (v18 -> v19) is ALSO caught
+        ver_drift = "FarmBot v19 sells for $10 [src:s1]."
+        an_vdrift = cg.analyze(st, ver_drift, ["c2"])
+        num_bad, _ = cg.custody_checks(st, an_vdrift, ["c2"])
+        self.assertEqual(len(num_bad), 1)
+        self.assertIn("19", num_bad[0])
 
     def test_layer5_quotes_ascii_and_curly(self):
         st = self._planned_state()

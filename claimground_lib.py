@@ -136,14 +136,24 @@ def ground_edges(state, cid):
 
 def latest_grade_rec(state, sid, cid=None):
     """Latest grade record for source sid, optionally scoped to claim cid.
-    Source-wide records (no claim key) apply to all claims; claim-specific
-    records only apply to their named claim when cid is provided."""
+    When cid is specified, claim-specific records take precedence over a
+    subsequent source-wide LIVE grade (a global LIVE never silently erases
+    a claim-specific SAYS_OTHERWISE), while a subsequent source-wide DEAD
+    or WALLED reachability failure supersedes earlier grades."""
     r = None
     for rec in state["grades"]:
         if rec["source"] != sid:
             continue
         rc = rec.get("claim")
-        if cid is None or rc is None or rc == cid:
+        if cid is None:
+            r = rec
+        elif rc == cid:
+            r = rec
+        elif rc is None:
+            if (r is not None and r.get("claim") == cid
+                    and r.get("grade") == "SAYS_OTHERWISE"
+                    and rec.get("grade") == "LIVE"):
+                continue
             r = rec
     return r or {}
 
@@ -160,16 +170,24 @@ def floating(state):
             and n["id"] not in holed]
 
 
-def _need_cycles(state):
-    """Return any cycles in need edges as lists of claim ids."""
+def _graph_cycles(state, kinds=("need",)):
+    """Return any cycles across edges of the given kinds as lists of claim ids."""
     color = {}  # 0/absent=unvisited, 1=visiting, 2=done
     stack = []
     cycles = []
 
+    def next_nodes(cid):
+        out = []
+        if "need" in kinds:
+            out += need_children(state, cid)
+        if "attack" in kinds:
+            out += attackers_of(state, cid)
+        return out
+
     def dfs(cid):
         color[cid] = 1
         stack.append(cid)
-        for nxt in need_children(state, cid):
+        for nxt in next_nodes(cid):
             st = color.get(nxt, 0)
             if st == 1:
                 idx = stack.index(nxt)
@@ -184,6 +202,10 @@ def _need_cycles(state):
         if color.get(cid, 0) == 0:
             dfs(cid)
     return cycles
+
+
+def _need_cycles(state):
+    return _graph_cycles(state, kinds=("need",))
 
 
 def need_chain(state):
@@ -386,25 +408,27 @@ def claim_tokens(state, cid):
 
 def _claim_overlap(state, cid, stoks):
     """Score sentence tokens against a claim and its author-declared aliases.
-    Short aliases (< 3 tokens) act as synonyms without inflating the base
-    denominator; longer aliases (>= 3 tokens) are scored as standalone
-    alternate phrasings."""
+    Evaluates the base claim undiluted, the union with all alias tokens
+    (supporting single-word synonyms without double-counting), and each
+    substantive alternate phrasing (>= max(2, len(base)//2) tokens)."""
     n = node(state, cid)
     base = tokens(n["text"])
     if not base:
         return 0.0
-    syns = set()
     best = len(base & stoks) / len(base)
-    for a in n.get("aliases", []):
+    aliases = n.get("aliases") or []
+    if not aliases:
+        return best
+    min_phrase = max(2, len(base) // 2)
+    union = set(base)
+    for a in aliases:
         at = tokens(a)
         if not at:
             continue
-        if len(at) >= 3:
+        union |= at
+        if len(at) >= min_phrase:
             best = max(best, len(at & stoks) / len(at))
-        else:
-            syns |= at
-    if syns:
-        best = max(best, min(1.0, len((base | syns) & stoks) / len(base)))
+    best = max(best, len(union & stoks) / len(union))
     return best
 
 
@@ -473,7 +497,7 @@ def map_claims(state, found, claim_ids):
 def _numerals(s):
     cleaned = re.sub(r"\[src:[a-z0-9]+\]", "", s)
     return {t.lstrip("$").rstrip(".,").replace(",", "")
-            for t in re.findall(r"(?<![A-Za-z0-9_])\$?\d[\d,\.]*", cleaned)}
+            for t in re.findall(r"\$?\d[\d,\.]*", cleaned)}
 
 
 def _norm_quote(q):
@@ -556,7 +580,7 @@ def validate(state):
         else:
             bad.append("edge kind %r invalid" % k)
     add("edges.wellformed", not bad, "; ".join(bad[:5]))
-    cycles = _need_cycles(state)
+    cycles = _graph_cycles(state, kinds=("need", "attack"))
     add("edges.acyclic", not cycles,
         "; ".join("->".join(c) for c in cycles[:3]))
     bad = []
@@ -1444,18 +1468,73 @@ def _find_chrome():
     return None
 
 
+def _capture_frames_playwright(page_path, n_steps, win_w, win_h, tmp):
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return None
+    paths = []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": win_w, "height": win_h})
+            page.goto(page_path.as_uri() + "#step=0&frame", wait_until="load")
+            page.wait_for_timeout(200)
+            for i in range(n_steps):
+                if i > 0:
+                    page.evaluate("""(idx) => {
+                        const sc = document.getElementById('rscrub');
+                        sc.value = String(idx);
+                        sc.dispatchEvent(new Event('input'));
+                    }""", i)
+                    page.wait_for_timeout(200)
+                dst = tmp / ("s%03d.png" % i)
+                page.screenshot(path=str(dst))
+                paths.append(dst)
+        finally:
+            browser.close()
+    return paths
+
+
+def _capture_frames_chrome(chrome, page_path, n_steps, win_w, win_h, tmp):
+    import subprocess
+    base_flags = [chrome, "--headless=new", "--disable-extensions",
+                  "--disable-gpu"]
+    use_no_sandbox = (os.environ.get("CLAIMGROUND_CHROME_NO_SANDBOX") == "1"
+                      or (hasattr(os, "geteuid") and os.geteuid() == 0))
+    paths = []
+    for i in range(n_steps):
+        dst = tmp / ("s%03d.png" % i)
+        flags = base_flags + (["--no-sandbox"] if use_no_sandbox else [])
+        args = flags + [
+            "--window-size=%d,%d" % (win_w, win_h),
+            "--screenshot=" + str(dst),
+            "--virtual-time-budget=1500",
+            "file://%s#step=%d&frame" % (page_path, i),
+        ]
+        res = subprocess.run(args, capture_output=True, text=True)
+        if ((res.returncode != 0 or not dst.exists())
+                and not use_no_sandbox and sys.platform.startswith("linux")):
+            use_no_sandbox = True
+            args = base_flags + ["--no-sandbox"] + args[len(flags):]
+            res = subprocess.run(args, capture_output=True, text=True)
+        if res.returncode != 0 or not dst.exists():
+            err = (res.stderr or "").strip().splitlines()[-1:] or ["unknown error"]
+            return {"error": "Chrome screenshot failed at step %d: %s" % (i, err[0])}
+        paths.append(dst)
+    return paths
+
+
 def export_gif(state, out_gif, width_cap=1600):
     """Assemble an animated GIF of the replay: one frame per step,
     rendered at the map's natural pixel size (readability guard: frames
     are never scaled down; if a graph ever exceeds the cap, this warns
-    instead of silently shrinking the type). The only export that shells
-    out: requires Chrome/Chromium and either ffmpeg or Pillow."""
+    instead of silently shrinking the type). Uses Playwright (single
+    browser session) when installed, otherwise Chrome/Chromium CLI, and
+    encodes via ffmpeg or Pillow (shared global palette, variable dwell)."""
     import shutil
     import subprocess
     import tempfile
-    chrome = _find_chrome()
-    if not chrome:
-        return {"error": "Chrome/Chromium not found (set CLAIMGROUND_CHROME or install google-chrome/chromium)"}
     ffmpeg = shutil.which("ffmpeg")
     pil_image = None
     if not ffmpeg:
@@ -1477,34 +1556,24 @@ def export_gif(state, out_gif, width_cap=1600):
     try:
         page = tmp / "replay.html"
         page.write_text(to_replay(state), encoding="utf-8")
-        chrome_flags = [chrome, "--headless=new", "--disable-extensions",
-                        "--disable-gpu"]
-        if sys.platform.startswith("linux"):
-            chrome_flags.append("--no-sandbox")
-        frame_paths = []
-        n = 0
-        for i in range(len(steps)):
-            holds = 4 if i == len(steps) - 1 else (2 if i == 0 else 1)
-            frame_src = None
-            for _h in range(holds):
-                dst = tmp / ("f%03d.png" % n)
-                n += 1
-                if frame_src is None:
-                    res = subprocess.run(
-                        chrome_flags + [
-                            "--window-size=%d,%d" % (win_w, win_h),
-                            "--screenshot=" + str(dst),
-                            "--virtual-time-budget=1500",
-                            "file://%s#step=%d&frame" % (page, i)],
-                        capture_output=True, text=True)
-                    if res.returncode != 0 or not dst.exists():
-                        err = (res.stderr or "").strip().splitlines()[-1:] or ["unknown error"]
-                        return {"error": "Chrome screenshot failed at step %d: %s" % (i, err[0])}
-                    frame_src = dst
-                else:
-                    shutil.copy2(frame_src, dst)
-                frame_paths.append(dst)
+        step_paths = _capture_frames_playwright(page, len(steps), win_w, win_h, tmp)
+        capture_mode = "playwright"
+        if step_paths is None:
+            chrome = _find_chrome()
+            if not chrome:
+                return {"error": "Chrome/Chromium or Playwright not found (set CLAIMGROUND_CHROME or install google-chrome/playwright)"}
+            step_paths = _capture_frames_chrome(chrome, page, len(steps), win_w, win_h, tmp)
+            if isinstance(step_paths, dict) and "error" in step_paths:
+                return step_paths
+            capture_mode = "chrome"
+
         if ffmpeg:
+            n = 0
+            for i, src_p in enumerate(step_paths):
+                holds = 4 if i == len(steps) - 1 else (2 if i == 0 else 1)
+                for _h in range(holds):
+                    shutil.copy2(src_p, tmp / ("f%03d.png" % n))
+                    n += 1
             res = subprocess.run(
                 [ffmpeg, "-y", "-framerate", "1.25", "-i", str(tmp / "f%03d.png"),
                  "-vf", "split[a][b];[a]palettegen=stats_mode=diff[p];"
@@ -1515,18 +1584,41 @@ def export_gif(state, out_gif, width_cap=1600):
                 return {"error": "ffmpeg failed: " + err[0]}
             encoder = "ffmpeg"
         else:
-            imgs = [pil_image.open(p).convert("P", palette=pil_image.Palette.ADAPTIVE)
-                    for p in frame_paths]
-            imgs[0].save(out_gif, save_all=True, append_images=imgs[1:],
-                         duration=800, loop=0, optimize=True)
-            for im in imgs:
-                im.close()
+            raw_imgs = [pil_image.open(p).convert("RGB") for p in step_paths]
+            try:
+                # Build one shared 128-color palette from start, middle, and final
+                # frames so LZW delta compression works cleanly with zero dither noise.
+                sample_idxs = sorted({0, len(raw_imgs) // 2, len(raw_imgs) - 1})
+                strip = pil_image.new("RGB", (win_w, win_h * len(sample_idxs)))
+                for row, idx in enumerate(sample_idxs):
+                    strip.paste(raw_imgs[idx], (0, row * win_h))
+                pal_img = strip.quantize(colors=128, method=pil_image.Quantize.MEDIANCUT)
+                q_imgs = [im.quantize(palette=pal_img, dither=pil_image.Dither.NONE)
+                          for im in raw_imgs]
+                durations = []
+                for i, st in enumerate(steps):
+                    if i == len(steps) - 1:
+                        durations.append(3200)
+                    elif i == 0:
+                        durations.append(1600)
+                    else:
+                        durations.append(int(800 + min(1800, len(st["cap"]) * 12)))
+                q_imgs[0].save(out_gif, save_all=True, append_images=q_imgs[1:],
+                               duration=durations, loop=0, optimize=True)
+                n = len(q_imgs)
+                for im in q_imgs:
+                    im.close()
+                pal_img.close()
+                strip.close()
+            finally:
+                for im in raw_imgs:
+                    im.close()
             encoder = "pillow"
         size = Path(out_gif).stat().st_size if Path(out_gif).exists() else 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    out = {"written": out_gif, "frames": n,
-           "size_kb": round(size / 1024), "encoder": encoder}
+    out = {"written": out_gif, "frames": n, "size_kb": round(size / 1024),
+           "encoder": encoder, "capture": capture_mode}
     if warning:
         out["warning"] = warning
     return out
@@ -1724,13 +1816,18 @@ def render(state, out_path):
         atts_html, atts_txt = [], []
         for e in state["edges"]:
             if e.get("kind") == "ground" and e.get("source") == s["id"]:
+                cg = latest_grade(state, s["id"], e["claim"]) or "ungraded"
+                cbadge = (" <span class='badge %s'>%s</span>"
+                          % (_BADGE_CLS.get(cg, "dead"), _esc(cg))
+                          if cg != g else "")
+                ctxt = (" [%s]" % cg) if cg != g else ""
                 q = (' <blockquote>"%s"</blockquote>' % _esc(e["quote"])
                      if e.get("quote") else "")
-                atts_html.append("<a href='#claim-%s'>%s</a> @ %s%s"
+                atts_html.append("<a href='#claim-%s'>%s</a> @ %s%s%s"
                                  % (_esc(e["claim"]), _esc(e["claim"]),
-                                    _esc(e["locator"]), q))
-                atts_txt.append("%s @ %s%s"
-                                % (e["claim"], e["locator"],
+                                    _esc(e["locator"]), cbadge, q))
+                atts_txt.append("%s @ %s%s%s"
+                                % (e["claim"], e["locator"], ctxt,
                                    (' :: "%s"' % e["quote"]) if e.get("quote") else ""))
         cls = _BADGE_CLS.get(g, "dead")
         grec = latest_grade_rec(state, s["id"])

@@ -4,24 +4,28 @@
 
 Soundness, custody, cross-platform export, packaging, and tests:
 
-- Graph soundness: `validate` now checks `edges.acyclic` for `need` cycles
-  and validates claim IDs on claim-scoped grades; `try_close` rejects
-  need-edge cycles (`BROKEN: need cycle`) and refuses to close when any
-  non-linchpin need-chain leaf has only `WALLED`, `DEAD`, or ungraded
-  grounding (`OPEN` instead of falsely `CLOSED`).
-- Per-claim grading: `latest_grade` and `latest_grade_rec` now accept an
+- Graph soundness: `validate` now checks `edges.acyclic` across `need` and
+  `attack` edges and validates claim IDs on claim-scoped grades;
+  `try_close` rejects need-edge cycles (`BROKEN: need cycle`) and refuses
+  to close when any non-linchpin need-chain leaf has only `WALLED`,
+  `DEAD`, or ungraded grounding (`OPEN` instead of falsely `CLOSED`).
+- Per-claim grading: `latest_grade` and `latest_grade_rec` accept an
   optional claim ID so dual-testimony sources keep independent grades per
-  claim and re-grading a previously `SAYS_OTHERWISE` claim clears the
-  contradiction.
-- Layer 3 & 5 fixes: `_claim_overlap` scores full alternate-phrasing
-  aliases independently and short synonym aliases without diluting the
-  base claim denominator; `_numerals` strips `[src:...]` pointers and
-  ignores digits inside alphanumeric identifiers (`v18`, `FD20`), and
-  `custody_checks` / `_is_checkable` now cover typographic double quotes.
-- Cross-platform GIF export: `export_gif` discovers Chrome/Chromium across
-  macOS and Linux (or `CLAIMGROUND_CHROME`), checks subprocess exit codes,
-  cleans up temp dirs in `finally`, and falls back to Pillow when `ffmpeg`
-  is absent.
+  claim (a global `LIVE` never silently erases a claim-specific
+  `SAYS_OTHERWISE`, while explicit claim re-grades or source-wide
+  `DEAD`/`WALLED` supersede it); the Sources table annotates attachments
+  whose per-claim grade differs from the source-wide grade.
+- Layer 3 & 5 fixes: `_claim_overlap` scores the base claim undiluted,
+  substantive alternate-phrasing aliases independently, and unioned short
+  synonyms without double-counting; `_numerals` strips `[src:...]`
+  pointers while preserving numeral drift detection on model/version
+  numbers (`v18` -> `v19`); `custody_checks` / `_is_checkable` cover
+  typographic double quotes.
+- Cross-platform GIF export: `export_gif` reuses a single Playwright
+  browser session when available (falling back to cross-platform
+  Chrome/Chromium CLI), cleans up temp dirs in `finally`, and falls back
+  to Pillow with a shared 128-color palette and variable caption-length
+  frame dwell when `ffmpeg` is absent.
 - Render and CLI hardening: cycle-safe `_tree_html`, `_tree_text`,
   `to_argdown`, and kill-path walks; empty-graph guards; unique SVG/replay
   IDs for multiple ground edges sharing `(claim, source)`; non-zero exit
