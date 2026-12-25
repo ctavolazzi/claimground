@@ -1740,10 +1740,174 @@ body.theme-tavern svg .pill-linch .pill-tx { fill:#0b0d17; }
 body.theme-tavern svg .e-need:not(.e-dead) { stroke:#64748b; }
 """
 
+# Surviving the Singularity (Material Independence Edition: Technical Brutalist):
+# Zero border-radius, hard amber/blue offset shadows, #020617 void slate, #f59e0b amber,
+# #10b981 emerald verified, #3b82f6 tactical blue computed, #ef4444 crimson broken.
+_STS_VARS = """
+:root {
+  --ink:#f1f5f9; --ink2:#dde4ef; --paper:#020617; --card:#0f172a;
+  --surface:#1e293b; --line:rgba(241,245,249,.16); --muted:#94a3b8;
+  --accent:#f59e0b; --accent-soft:rgba(245,158,11,.14); --accent-line:#f59e0b;
+  --ok:#10b981; --ok-soft:rgba(16,185,129,.14); --ok-line:#10b981;
+  --bad:#ef4444; --bad-soft:rgba(239,68,68,.16); --bad-line:#ef4444;
+  --mid:#fbbf24; --mid-soft:rgba(251,191,36,.14); --mid-line:#f59e0b;
+  --drv:#3b82f6; --drv-soft:rgba(59,130,246,.16); --drv-line:#3b82f6;
+  --shadow:4px 4px 0 rgba(241,245,249,.12);
+  --sans:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  --mono:'JetBrains Mono','Courier New',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+"""
+
+_STS_CSS = _STS_VARS + """
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink:#f1f5f9; --ink2:#dde4ef; --paper:#020617; --card:#0f172a;
+    --surface:#1e293b; --line:rgba(241,245,249,.16); --muted:#94a3b8;
+    --accent:#f59e0b; --accent-soft:rgba(245,158,11,.14); --accent-line:#f59e0b;
+    --ok:#10b981; --ok-soft:rgba(16,185,129,.14); --ok-line:#10b981;
+    --bad:#ef4444; --bad-soft:rgba(239,68,68,.16); --bad-line:#ef4444;
+    --mid:#fbbf24; --mid-soft:rgba(251,191,36,.14); --mid-line:#f59e0b;
+    --drv:#3b82f6; --drv-soft:rgba(59,130,246,.16); --drv-line:#3b82f6;
+  }
+}
+body.theme-sts { background:var(--paper); color:var(--ink); }
+body.theme-sts .brand { color:var(--accent); font-family:var(--mono); letter-spacing:.12em; }
+body.theme-sts header.top { background:rgba(2,6,23,.94); border-bottom:1px solid rgba(241,245,249,.18); }
+body.theme-sts .verdict-card,
+body.theme-sts .v-emblem,
+body.theme-sts .chip,
+body.theme-sts .fcard,
+body.theme-sts .c-ico,
+body.theme-sts .mapwrap,
+body.theme-sts .rwatch-link,
+body.theme-sts .card,
+body.theme-sts .stat,
+body.theme-sts .capbar,
+body.theme-sts .rctrl,
+body.theme-sts .rctrl button,
+body.theme-sts header.top button,
+body.theme-sts details,
+body.theme-sts details summary,
+body.theme-sts .badge,
+body.theme-sts .tag,
+body.theme-sts .pill,
+body.theme-sts .meta-pill,
+body.theme-sts .rplay-btn,
+body.theme-sts .fmore,
+body.theme-sts .squote { border-radius:0 !important; }
+body.theme-sts .chip.SUPPORTED,
+body.theme-sts .chip.UNDECIDED,
+body.theme-sts .v-emblem.SUPPORTED,
+body.theme-sts .v-emblem.UNDECIDED,
+body.theme-sts .c-ico.ok,
+body.theme-sts .c-ico.mid,
+body.theme-sts .verdict-card .rwatch-link { color:#020617; }
+body.theme-sts .v-emblem.REFUTED,
+body.theme-sts .c-ico.bad,
+body.theme-sts .c-ico.drv { color:#ffffff; }
+body.theme-sts .verdict-card.SUPPORTED {
+  background:linear-gradient(180deg, rgba(16,185,129,.12) 0%, #0f172a 58%);
+  border:1.5px solid var(--ok);
+  box-shadow:4px 4px 0 var(--ok); }
+body.theme-sts .verdict-card.REFUTED {
+  background:linear-gradient(180deg, rgba(239,68,68,.15) 0%, #0f172a 58%);
+  border:1.5px solid var(--bad);
+  box-shadow:4px 4px 0 var(--bad); }
+body.theme-sts .verdict-card.UNDECIDED {
+  background:linear-gradient(180deg, rgba(245,158,11,.13) 0%, #0f172a 58%);
+  border:1.5px solid var(--accent);
+  box-shadow:4px 4px 0 var(--accent); }
+body.theme-sts .verdict-card .rwatch-link {
+  background:var(--accent); border:1px solid var(--accent);
+  box-shadow:3px 3px 0 rgba(241,245,249,.22); font-family:var(--mono); }
+body.theme-sts .fcard {
+  background:#0f172a; border:1px solid rgba(241,245,249,.16);
+  box-shadow:3px 3px 0 rgba(241,245,249,.12); }
+body.theme-sts .fcard.f-drv {
+  background:#0d1a33; border:1.5px solid var(--drv);
+  box-shadow:3px 3px 0 var(--drv); }
+body.theme-sts .fcard.f-mid {
+  background:#1c170b; border:1.5px solid var(--accent);
+  box-shadow:3px 3px 0 var(--accent); }
+body.theme-sts .fcard.f-bad {
+  background:#200e14; border:1.5px solid var(--bad);
+  box-shadow:3px 3px 0 var(--bad); }
+body.theme-sts .mapwrap {
+  background:#0a1020; border:1px solid rgba(241,245,249,.18);
+  box-shadow:4px 4px 0 rgba(241,245,249,.1); }
+body.theme-sts .capbar {
+  background:#0f172a; border:1px solid rgba(241,245,249,.18);
+  border-left:3px solid var(--accent); }
+body.theme-sts svg .node rect,
+body.theme-sts svg .schip rect,
+body.theme-sts svg .pill rect { rx:0; ry:0; }
+body.theme-sts svg .ico-fg { stroke:#020617; }
+body.theme-sts svg .ico-fill { fill:#020617; }
+body.theme-sts svg .n-drv .ico-fg,
+body.theme-sts svg .n-dead .ico-fg,
+body.theme-sts svg .n-hole .ico-fg,
+body.theme-sts svg .schip.so .ico-fg { stroke:#ffffff; }
+body.theme-sts svg .pill-ok .pill-tx,
+body.theme-sts svg .pill-linch .pill-tx { fill:#020617; }
+body.theme-sts svg .e-need:not(.e-dead) { stroke:#64748b; }
+"""
+
 
 def _resolve_theme(state, theme=None):
     t = (theme or (state.get("meta") or {}).get("theme") or "default").strip().lower()
-    return "tavern" if t == "tavern" else "default"
+    if t in ("tavern", "sts"):
+        return t
+    return "default"
+
+
+def _theme_config(th):
+    if th == "tavern":
+        return {
+            "css": _TAVERN_CSS,
+            "bcls": " class='theme-tavern'",
+            "brand": "TREASURE TAVERN",
+            "replay_brand": "TREASURE TAVERN · LEDGER",
+            "title_fmt": "Treasure Tavern Ledger: %s",
+            "bg": "#0b0d17",
+            "math_color": "purple",
+            "svg_css": (
+                _TAVERN_VARS + _SVG_CSS
+                + "\nsvg .ico-fg { stroke:#0b0d17; } svg .ico-fill { fill:#0b0d17; }"
+                + "\nsvg .n-dead .ico-fg, svg .n-hole .ico-fg, svg .schip.so .ico-fg { stroke:#fff; }"
+                + "\nsvg .pill-ok .pill-tx, svg .pill-linch .pill-tx { fill:#0b0d17; }"
+                + "\nsvg .e-need:not(.e-dead) { stroke:#64748b; }"
+                + "\nsvg .maplegend { fill:var(--muted); font-family:var(--mono); font-size:10px; }\n"
+            ),
+        }
+    if th == "sts":
+        return {
+            "css": _STS_CSS,
+            "bcls": " class='theme-sts'",
+            "brand": "STS · LEDGER",
+            "replay_brand": "STS · CLAIM LEDGER",
+            "title_fmt": "Surviving the Singularity Ledger: %s",
+            "bg": "#020617",
+            "math_color": "blue",
+            "svg_css": (
+                _STS_VARS + _SVG_CSS
+                + "\nsvg .node rect, svg .schip rect, svg .pill rect { rx:0; ry:0; }"
+                + "\nsvg .ico-fg { stroke:#020617; } svg .ico-fill { fill:#020617; }"
+                + "\nsvg .n-drv .ico-fg, svg .n-dead .ico-fg, svg .n-hole .ico-fg, svg .schip.so .ico-fg { stroke:#fff; }"
+                + "\nsvg .pill-ok .pill-tx, svg .pill-linch .pill-tx { fill:#020617; }"
+                + "\nsvg .e-need:not(.e-dead) { stroke:#64748b; }"
+                + "\nsvg .maplegend { fill:var(--muted); font-family:var(--mono); font-size:10px; }\n"
+            ),
+        }
+    return {
+        "css": "",
+        "bcls": "",
+        "brand": "CLAIMGROUND",
+        "replay_brand": "CLAIMGROUND REPLAY",
+        "title_fmt": "claimground: %s",
+        "bg": "#f8fafc",
+        "math_color": "purple",
+        "svg_css": _MAP_LIGHT_CSS,
+    }
 
 _JS = """
 async function copyText(ta, btn, label) {
@@ -3175,9 +3339,10 @@ def to_replay(state, compact=False, theme=None):
     mcls = "rmain compact" if compact else "rmain"
     scls = " class='svg-compact'" if compact else ""
     v_ico = {"SUPPORTED": "check", "REFUTED": "x"}.get(vclass, "open")
-    extra_css = _TAVERN_CSS if th == "tavern" else ""
-    bcls = " class='theme-tavern'" if th == "tavern" else ""
-    brand = "TREASURE TAVERN · LEDGER" if th == "tavern" else "CLAIMGROUND REPLAY"
+    tc = _theme_config(th)
+    extra_css = tc["css"]
+    bcls = tc["bcls"]
+    brand = tc["replay_brand"]
     return "\n".join([
         "<!-- claimground replay v%s -->" % VERSION,
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
@@ -3399,26 +3564,19 @@ def export_gif(state, out_gif, width_cap=1600, compact=False, theme=None):
 
 
 def map_svg_standalone(state, compact=False, theme=None):
-    """Print-ready standalone map: light palette (or theme='tavern'), no anchors,
+    """Print-ready standalone map: light palette (or theme='tavern'|'sts'), no anchors,
     legend as an in-SVG text row. Drops into a document or slide as-is."""
     th = _resolve_theme(state, theme)
+    tc = _theme_config(th)
     width, height, body = _svg_parts(state, links=False, compact=compact)
     if not body:
         return ""
     scls = ' class="svg-compact"' if compact else ''
     legend = ('<text x="12" y="%d" class="maplegend">arrows: needs / '
-              'purple: math / amber: counter / red: broken / chips: sources</text>'
-              % (height + 16))
-    if th == "tavern":
-        css = (_TAVERN_VARS + _SVG_CSS
-               + "\nsvg .ico-fg { stroke:#0b0d17; } svg .ico-fill { fill:#0b0d17; }"
-               + "\nsvg .n-dead .ico-fg, svg .n-hole .ico-fg, svg .schip.so .ico-fg { stroke:#fff; }"
-               + "\nsvg .pill-ok .pill-tx, svg .pill-linch .pill-tx { fill:#0b0d17; }"
-               + "\nsvg .maplegend { fill:var(--muted); font-family:var(--mono); font-size:10px; }\n")
-        bg = "#0b0d17"
-    else:
-        css = _MAP_LIGHT_CSS
-        bg = "#f8fafc"
+              '%s: math / amber: counter / red: broken / chips: sources</text>'
+              % (height + 16, tc["math_color"]))
+    css = tc["svg_css"]
+    bg = tc["bg"]
     return ('<svg xmlns="http://www.w3.org/2000/svg"%s viewBox="0 0 %d %d" '
             'font-family="Inter,-apple-system,sans-serif">'
             '<style>%s</style><rect width="100%%" height="100%%" '
@@ -3815,10 +3973,11 @@ def render(state, out_path, cache_dir=None, theme=None):
         "<section id='sec-work'><h2>Verified prose</h2>%s</section>"
         % "".join(passages_html) if passages_html else "")
 
-    extra_css = _TAVERN_CSS if th == "tavern" else ""
-    bcls = " class='theme-tavern'" if th == "tavern" else ""
-    brand = "TREASURE TAVERN" if th == "tavern" else "CLAIMGROUND"
-    page_title = ("Treasure Tavern Ledger: %s" if th == "tavern" else "claimground: %s") % _esc(title[:70])
+    tc = _theme_config(th)
+    extra_css = tc["css"]
+    bcls = tc["bcls"]
+    brand = tc["brand"]
+    page_title = tc["title_fmt"] % _esc(title[:70])
     page = "\n".join([
         "<!-- claimground report v%s -->" % VERSION,
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
@@ -4032,7 +4191,7 @@ def main(argv):
         cdir, rem = _pop_flag_val(rest, "--cache-dir", None)
         theme, rem = _pop_flag_val(rem, "--theme", None)
         if not rem:
-            _out({"error": "usage: render state.json <out.html> [--cache-dir dir] [--theme tavern]"})
+            _out({"error": "usage: render state.json <out.html> [--cache-dir dir] [--theme tavern|sts]"})
             return 1
         auto_cache = Path(path).parent / "cache"
         use_cache = cdir or (str(auto_cache) if auto_cache.exists() else None)
@@ -4051,7 +4210,7 @@ def main(argv):
         compact = "--mobile" in rem
         pos = [a for a in rem if a != "--mobile"]
         if not pos:
-            _out({"error": "usage: map state.json <out.svg> [--mobile] [--theme tavern]"})
+            _out({"error": "usage: map state.json <out.svg> [--mobile] [--theme tavern|sts]"})
             return 1
         Path(pos[0]).write_text(map_svg_standalone(state, compact=compact, theme=theme), encoding="utf-8")
         _out({"written": pos[0], "layout": "mobile" if compact else "desktop",
@@ -4062,7 +4221,7 @@ def main(argv):
         compact = "--mobile" in rem
         pos = [a for a in rem if a != "--mobile"]
         if not pos:
-            _out({"error": "usage: replay state.json <out.html> [--mobile] [--theme tavern]"})
+            _out({"error": "usage: replay state.json <out.html> [--mobile] [--theme tavern|sts]"})
             return 1
         Path(pos[0]).write_text(to_replay(state, compact=compact, theme=theme), encoding="utf-8")
         _out({"written": pos[0], "layout": "mobile" if compact else "desktop",
@@ -4073,7 +4232,7 @@ def main(argv):
         compact = "--mobile" in rem
         pos = [a for a in rem if a != "--mobile"]
         if not pos:
-            _out({"error": "usage: gif state.json <out.gif> [width_cap] [--mobile] [--theme tavern]"})
+            _out({"error": "usage: gif state.json <out.gif> [width_cap] [--mobile] [--theme tavern|sts]"})
             return 1
         try:
             cap = int(pos[1]) if len(pos) > 1 else 1600
