@@ -869,6 +869,24 @@ class TestCacheFetchVerifyAndMobileBeats(unittest.TestCase):
         self.assertIn("TREASURE TAVERN", rep)
         self.assertIn("class='theme-tavern'", rep)
 
+    def test_sts_theme_rendering_across_outputs(self):
+        st = _minimal_closed_state()
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "sts.html"
+            cg.render(st, out, theme="sts")
+            page = out.read_text(encoding="utf-8")
+            self.assertIn("class='theme-sts'", page)
+            self.assertIn("STS · LEDGER", page)
+            self.assertIn("#020617", page)
+            self.assertIn("border-radius:0", page)
+
+        svg = cg.map_svg_standalone(st, compact=True, theme="sts")
+        self.assertIn('fill="#020617"', svg)
+        self.assertIn("blue: math", svg)
+        rep = cg.to_replay(st, compact=True, theme="sts")
+        self.assertIn("STS · CLAIM LEDGER", rep)
+        self.assertIn("class='theme-sts'", rep)
+
 
 if __name__ == "__main__":
     unittest.main()
