@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""claimground: claim graph first, prose second.  v0.0.1
+"""claimground: claim graph first, prose second.  v0.0.10
 
 Engine for building the burden of proof behind one falsifiable sentence.
 Phase 1 grounds a claim graph in sources (refutation can only happen here,
@@ -19,6 +19,7 @@ The CLI operates on a state.json file:
     python3 claimground_lib.py argdown   state.json <out.argdown>
     python3 claimground_lib.py map       state.json <out.svg>
     python3 claimground_lib.py replay    state.json <out.html>
+    python3 claimground_lib.py gif       state.json <out.gif> [width_cap]
 
 The check runs five layers, each owning a failure mode the others cannot
 catch: 1 bytes (word band, banned strings, pointers), 2 extraction (which
@@ -59,12 +60,13 @@ two-phase model feel right driven by hand). Stdlib only.
 
 import html
 import json
+import os
 import re
 import sys
 from datetime import date
 from pathlib import Path
 
-VERSION = "0.0.9"
+VERSION = "0.0.10"
 
 BANNED_DEFAULT = ["\u2014", "man" "ifesto"]  # escaped/split on purpose:
                                              # this source never contains
@@ -132,20 +134,22 @@ def ground_edges(state, cid):
             if e["kind"] == "ground" and e["claim"] == cid]
 
 
-def latest_grade(state, sid):
-    g = None
-    for rec in state["grades"]:
-        if rec["source"] == sid:
-            g = rec["grade"]
-    return g
-
-
-def latest_grade_rec(state, sid):
+def latest_grade_rec(state, sid, cid=None):
+    """Latest grade record for source sid, optionally scoped to claim cid.
+    Source-wide records (no claim key) apply to all claims; claim-specific
+    records only apply to their named claim when cid is provided."""
     r = None
     for rec in state["grades"]:
-        if rec["source"] == sid:
+        if rec["source"] != sid:
+            continue
+        rc = rec.get("claim")
+        if cid is None or rc is None or rc == cid:
             r = rec
     return r or {}
+
+
+def latest_grade(state, sid, cid=None):
+    return latest_grade_rec(state, sid, cid).get("grade")
 
 
 def floating(state):
@@ -154,6 +158,32 @@ def floating(state):
             if not need_children(state, n["id"])
             and not ground_edges(state, n["id"])
             and n["id"] not in holed]
+
+
+def _need_cycles(state):
+    """Return any cycles in need edges as lists of claim ids."""
+    color = {}  # 0/absent=unvisited, 1=visiting, 2=done
+    stack = []
+    cycles = []
+
+    def dfs(cid):
+        color[cid] = 1
+        stack.append(cid)
+        for nxt in need_children(state, cid):
+            st = color.get(nxt, 0)
+            if st == 1:
+                idx = stack.index(nxt)
+                cycles.append(stack[idx:] + [nxt])
+            elif st == 0:
+                dfs(nxt)
+        stack.pop()
+        color[cid] = 2
+
+    for n in state["nodes"]:
+        cid = n["id"]
+        if color.get(cid, 0) == 0:
+            dfs(cid)
+    return cycles
 
 
 def need_chain(state):
@@ -185,31 +215,39 @@ def _need_leaves(state, cid):
 
 
 def _live_grounded(state, cid):
-    return any(latest_grade(state, e["source"]) == "LIVE"
+    return any(latest_grade(state, e["source"], cid) == "LIVE"
                for e in ground_edges(state, cid))
 
 
 def fully_grounded(state, cid):
-    return all(_live_grounded(state, leaf)
-               for leaf in _need_leaves(state, cid))
+    leaves = _need_leaves(state, cid)
+    return bool(leaves) and all(_live_grounded(state, leaf) for leaf in leaves)
 
 
 def _contradicted(state, cid):
+    seen = []
     for g in state["grades"]:
         if g["grade"] == "SAYS_OTHERWISE" and g.get("claim") == cid:
-            if latest_grade(state, g["source"]) != "DEAD":
-                return g["source"]
+            if g["source"] not in seen:
+                seen.append(g["source"])
+    for sid in seen:
+        if latest_grade(state, sid, cid) == "SAYS_OTHERWISE":
+            return sid
     return None
 
 
 def try_close(state):
-    """The 6-step rule. Pure read; appends nothing."""
+    """The 6-step rule (plus cycle and live-leaf guards). Pure read; appends nothing."""
     if not state["nodes"]:
         return ("OPEN", [])
     fl = floating(state)
     if fl:
         return ("OPEN", fl)
     chain = need_chain(state)
+    chain_set = set(chain)
+    for cyc in _need_cycles(state):
+        if any(cid in chain_set for cid in cyc):
+            return ("BROKEN", cyc[0], "need cycle")
     holed = {h["claim"] for h in state["holes"]}
     for cid in chain:
         if cid in holed:
@@ -226,6 +264,10 @@ def try_close(state):
         lp = state["linchpin"][-1]
         if not _live_grounded(state, lp):
             return ("BROKEN", lp, "linchpin bare")
+    unlive = [cid for cid in _need_leaves(state, state["nodes"][0]["id"])
+              if not _live_grounded(state, cid)]
+    if unlive:
+        return ("OPEN", unlive)
     return ("CLOSED",)
 
 
@@ -342,9 +384,33 @@ def claim_tokens(state, cid):
     return toks
 
 
+def _claim_overlap(state, cid, stoks):
+    """Score sentence tokens against a claim and its author-declared aliases.
+    Short aliases (< 3 tokens) act as synonyms without inflating the base
+    denominator; longer aliases (>= 3 tokens) are scored as standalone
+    alternate phrasings."""
+    n = node(state, cid)
+    base = tokens(n["text"])
+    if not base:
+        return 0.0
+    syns = set()
+    best = len(base & stoks) / len(base)
+    for a in n.get("aliases", []):
+        at = tokens(a)
+        if not at:
+            continue
+        if len(at) >= 3:
+            best = max(best, len(at & stoks) / len(at))
+        else:
+            syns |= at
+    if syns:
+        best = max(best, min(1.0, len((base | syns) & stoks) / len(base)))
+    return best
+
+
 def _is_checkable(s):
     low = s.lower()
-    return (any(ch.isdigit() for ch in s) or '"' in s
+    return (any(ch.isdigit() for ch in s) or '"' in s or "\u201c" in s
             or bool(tokens(s) & ASSERT_STEMS)
             or any(p in low for p in EXIST_PATTERNS))
 
@@ -365,13 +431,11 @@ def analyze(state, text, claim_ids):
     sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text.strip())
              if s.strip()]
     checkable = [i for i, s in enumerate(sents) if _is_checkable(s)]
-    ctoks = {cid: claim_tokens(state, cid) for cid in claim_ids}
     mapping = {cid: [] for cid in claim_ids}
     unmapped = []
     for i, s in enumerate(sents):
         stoks = tokens(s)
-        ov = {cid: (len(ct & stoks) / len(ct) if ct else 0.0)
-              for cid, ct in ctoks.items()}
+        ov = {cid: _claim_overlap(state, cid, stoks) for cid in claim_ids}
         hits = [cid for cid in claim_ids if ov[cid] >= thr]
         if hits:
             # fusion complement: a sentence that fully maps one claim can
@@ -407,8 +471,15 @@ def map_claims(state, found, claim_ids):
 
 
 def _numerals(s):
+    cleaned = re.sub(r"\[src:[a-z0-9]+\]", "", s)
     return {t.lstrip("$").rstrip(".,").replace(",", "")
-            for t in re.findall(r"\$?\d[\d,\.]*", s)}
+            for t in re.findall(r"(?<![A-Za-z0-9_])\$?\d[\d,\.]*", cleaned)}
+
+
+def _norm_quote(q):
+    q = (q.replace("\u201c", '"').replace("\u201d", '"')
+          .replace("\u2018", "'").replace("\u2019", "'"))
+    return " ".join(q.lower().split())
 
 
 def custody_checks(state, an, claim_ids):
@@ -423,7 +494,7 @@ def custody_checks(state, an, claim_ids):
         for e in ground_edges(state, cid):
             if e.get("quote"):
                 t |= _numerals(e["quote"])
-                all_quotes.append(" ".join(e["quote"].lower().split()))
+                all_quotes.append(_norm_quote(e["quote"]))
         targets[cid] = t
     num_bad, quote_bad = [], []
     for i, s in enumerate(an["sentences"]):
@@ -436,8 +507,10 @@ def custody_checks(state, an, claim_ids):
             if missing:
                 num_bad.append("%s (untraceable: %s)"
                                % (s, ", ".join(sorted(missing))))
-        for q in re.findall(r'"([^"]{4,})"', s):
-            qn = " ".join(q.lower().split())
+        quoted = (re.findall(r'"([^"]{4,})"', s)
+                  + re.findall(r'\u201c([^\u201d]{4,})\u201d', s))
+        for q in quoted:
+            qn = _norm_quote(q)
             if not any(qn in aq for aq in all_quotes):
                 quote_bad.append(q)
     return num_bad, quote_bad
@@ -483,6 +556,9 @@ def validate(state):
         else:
             bad.append("edge kind %r invalid" % k)
     add("edges.wellformed", not bad, "; ".join(bad[:5]))
+    cycles = _need_cycles(state)
+    add("edges.acyclic", not cycles,
+        "; ".join("->".join(c) for c in cycles[:3]))
     bad = []
     for g in state["grades"]:
         if g.get("source") not in sids:
@@ -491,6 +567,8 @@ def validate(state):
             bad.append("grade %r invalid" % g.get("grade"))
         if g.get("grade") == "SAYS_OTHERWISE" and g.get("claim") not in nids:
             bad.append("SAYS_OTHERWISE must name a claim")
+        elif g.get("claim") is not None and g.get("claim") not in nids:
+            bad.append("grade on unknown claim %s" % g.get("claim"))
     add("grades.wellformed", not bad, "; ".join(bad[:5]))
     add("linchpin.exists",
         all(c in nids for c in state["linchpin"]),
@@ -875,7 +953,7 @@ def _grade_badges(state, cid):
     # each grounding badge links to its source row; quote rides as a tooltip
     out = []
     for e in ground_edges(state, cid):
-        g = latest_grade(state, e["source"]) or "ungraded"
+        g = latest_grade(state, e["source"], cid) or "ungraded"
         cls = _BADGE_CLS.get(g, "dead")
         tip = (' title="%s"' % _esc(e["quote"])) if e.get("quote") else ""
         out.append('<a class="badge %s" href="#src-%s"%s>%s @ %s: %s</a>'
@@ -893,9 +971,14 @@ def _grade_badges(state, cid):
     return "".join(out)
 
 
-def _tree_html(state, cid, is_attack=False):
+def _tree_html(state, cid, is_attack=False, _seen=None):
     # claim text on one line, badges on their own row beneath: scannable,
     # and long badge sets can no longer break mid-sentence
+    seen = set() if _seen is None else _seen
+    if cid in seen:
+        return ('<li><div class="claim-line"><span class="cid">%s</span> '
+                '(cycle)</div></li>' % _esc(cid))
+    branch = seen | {cid}
     lp = state["linchpin"][-1] if state["linchpin"] else None
     badges = ""
     if is_attack:
@@ -903,8 +986,10 @@ def _tree_html(state, cid, is_attack=False):
     if cid == lp:
         badges += '<span class="badge linch">LINCHPIN</span>'
     badges += _grade_badges(state, cid)
-    kids = "".join(_tree_html(state, k) for k in need_children(state, cid))
-    kids += "".join(_tree_html(state, a, True) for a in attackers_of(state, cid))
+    kids = "".join(_tree_html(state, k, False, branch)
+                   for k in need_children(state, cid))
+    kids += "".join(_tree_html(state, a, True, branch)
+                    for a in attackers_of(state, cid))
     sub = "<ul>%s</ul>" % kids if kids else ""
     brow = ('<div class="badge-row">%s</div>' % badges) if badges else ""
     return ('<li id="claim-%s"><div class="claim-line">'
@@ -912,7 +997,11 @@ def _tree_html(state, cid, is_attack=False):
             % (_esc(cid), _esc(cid), _esc(node(state, cid)["text"]), brow, sub))
 
 
-def _tree_text(state, cid, indent=0, is_attack=False):
+def _tree_text(state, cid, indent=0, is_attack=False, _seen=None):
+    seen = set() if _seen is None else _seen
+    if cid in seen:
+        return ["%s- %s (cycle)" % ("  " * indent, cid)]
+    branch = seen | {cid}
     lp = state["linchpin"][-1] if state["linchpin"] else None
     marks = []
     if is_attack:
@@ -921,7 +1010,7 @@ def _tree_text(state, cid, indent=0, is_attack=False):
         marks.append("LINCHPIN")
     for e in ground_edges(state, cid):
         marks.append("%s @ %s: %s" % (e["source"], e["locator"],
-                                      latest_grade(state, e["source"]) or "ungraded"))
+                                      latest_grade(state, e["source"], cid) or "ungraded"))
     for h in state["holes"]:
         if h["claim"] == cid:
             marks.append("HOLE: %s" % h["why"])
@@ -929,10 +1018,17 @@ def _tree_text(state, cid, indent=0, is_attack=False):
                             ("  [" + "; ".join(marks) + "]") if marks else "")
     lines = [line]
     for k in need_children(state, cid):
-        lines += _tree_text(state, k, indent + 1)
+        lines += _tree_text(state, k, indent + 1, False, branch)
     for a in attackers_of(state, cid):
-        lines += _tree_text(state, a, indent + 1, True)
+        lines += _tree_text(state, a, indent + 1, True, branch)
     return lines
+
+
+def _ground_edge_id(counts, cid, sid):
+    key = (cid, sid)
+    counts[key] = counts.get(key, 0) + 1
+    return ("mg-%s-%s" % (cid, sid) if counts[key] == 1
+            else "mg-%s-%s-%d" % (cid, sid, counts[key]))
 
 
 def _svg_parts(state, links=True):
@@ -981,7 +1077,7 @@ def _svg_parts(state, links=True):
                     if e["kind"] == "need"}
         cur = res[1]
         dead_path.add(cur)
-        while cur in need_par:
+        while cur in need_par and need_par[cur] not in dead_path:
             dead_edges.add((need_par[cur], cur))
             dead_path.add(need_par[cur])
             cur = need_par[cur]
@@ -1005,6 +1101,7 @@ def _svg_parts(state, links=True):
                             y2 - 22, x2, y2, cls,
                             "attack" if atk else "need", _esc(c), _esc(k),
                             _esc(c), rel, _esc(k)))
+    gcounts = {}
     for e in state["edges"]:
         if e["kind"] != "ground":
             continue
@@ -1012,18 +1109,19 @@ def _svg_parts(state, links=True):
             continue
         x1, y1 = pos[e["claim"]][0] + NW / 2, pos[e["claim"]][1] + NH
         x2, y2 = spos[e["source"]]
-        g = latest_grade(state, e["source"])
+        g = latest_grade(state, e["source"], e["claim"])
         gcls = ("g-live" if g == "LIVE" else
                 "g-so" if g == "SAYS_OTHERWISE" else "g-mid")
         tip = "%s grounds %s @ %s [%s]" % (e["source"], e["claim"],
                                            e["locator"], g or "ungraded")
         if e.get("quote"):
             tip += ' :: "%s"' % e["quote"]
-        parts.append('<path id="mg-%s-%s" d="M%.0f %.0f C %.0f %.0f, '
+        gid = _ground_edge_id(gcounts, e["claim"], e["source"])
+        parts.append('<path id="%s" d="M%.0f %.0f C %.0f %.0f, '
                      '%.0f %.0f, %.0f %.0f" class="e-ground %s" '
                      'data-kind="ground" data-from="%s" data-to="%s">'
                      '<title>%s</title></path>'
-                     % (_esc(e["claim"]), _esc(e["source"]), x1, y1, x1,
+                     % (_esc(gid), x1, y1, x1,
                         y1 + 26, x2, y2 - 30, x2, y2 - 10, gcls,
                         _esc(e["claim"]), _esc(e["source"]), _esc(tip)))
     holed = {h["claim"] for h in state["holes"]}
@@ -1150,6 +1248,9 @@ def _replay_steps(state):
         steps.append({"k": kind, "cap": cap, "show": list(show),
                       "cls": [list(x) for x in cls], "focus": list(focus)})
 
+    if not state["nodes"]:
+        S("VERDICT", verdict(state))
+        return steps
     root = state["nodes"][0]
     S("INTAKE", 'One falsifiable sentence: "%s". A reader can disagree; '
       'the run may now begin.' % root["text"],
@@ -1186,7 +1287,7 @@ def _replay_steps(state):
     gmap = {"LIVE": "live", "WALLED": "walled",
             "SAYS_OTHERWISE": "so", "DEAD": "dead"}
     wa = [dict(t) for t in state["trail"] if t.get("event") == "work_across"]
-    graded, sources_of = set(), {}
+    graded, sources_of, gcounts = set(), {}, {}
     for e in state["edges"]:
         if e["kind"] != "ground":
             continue
@@ -1196,9 +1297,10 @@ def _replay_steps(state):
         if e.get("quote"):
             cap += '  ::  "%s"' % e["quote"]
         cls = []
-        if sid in graded and latest_grade(state, sid) == "LIVE":
+        if sid in graded and latest_grade(state, sid, cid) == "LIVE":
             cls.append(["mn-" + cid, "n-live"])
-        S("ATTACH", cap, show=["mg-%s-%s" % (cid, sid)], cls=cls,
+        gid = _ground_edge_id(gcounts, cid, sid)
+        S("ATTACH", cap, show=[gid], cls=cls,
           focus=["mn-" + cid, "mc-" + sid])
         if sid not in graded:
             graded.add(sid)
@@ -1209,8 +1311,8 @@ def _replay_steps(state):
             if rec.get("note"):
                 cap += " " + rec["note"]
             cls = [["mc-" + sid, gmap.get(g, "dead")]]
-            if g == "LIVE":
-                cls += [["mn-" + x, "n-live"] for x in sources_of[sid]]
+            cls += [["mn-" + x, "n-live"] for x in sources_of[sid]
+                    if latest_grade(state, sid, x) == "LIVE"]
             S("GRADE", cap, cls=cls, focus=["mc-" + sid])
         for t in wa:
             if t.get("source") == sid and not t.get("_used"):
@@ -1238,11 +1340,12 @@ def _replay_steps(state):
     elif res[0] == "BROKEN":
         need_par = {e["dst"]: e["src"] for e in state["edges"]
                     if e["kind"] == "need"}
-        dead, cur = [res[1]], res[1]
+        seen_dead, cur = {res[1]}, res[1]
         cls = [["mn-" + res[1], "n-dead"]]
-        while cur in need_par:
+        while cur in need_par and need_par[cur] not in seen_dead:
             cls += [["me-%s-%s" % (need_par[cur], cur), "e-dead"],
                     ["mn-" + need_par[cur], "n-dead"]]
+            seen_dead.add(need_par[cur])
             cur = need_par[cur]
         S("BROKEN", "try_close: BROKEN(%s, %s). The run ends here, before "
           "any prose. A dead claim costs research, never a manuscript."
@@ -1322,60 +1425,108 @@ def to_replay(state):
         "</body></html>"])
 
 
+def _find_chrome():
+    import shutil
+    env = os.environ.get("CLAIMGROUND_CHROME")
+    if env and Path(env).exists():
+        return env
+    for name in ("google-chrome", "google-chrome-stable", "chromium",
+                 "chromium-browser", "chrome"):
+        found = shutil.which(name)
+        if found:
+            return found
+    for path in ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                 "/Applications/Chromium.app/Contents/MacOS/Chromium",
+                 "/usr/bin/google-chrome", "/usr/bin/chromium",
+                 "/usr/bin/chromium-browser"):
+        if Path(path).exists():
+            return path
+    return None
+
+
 def export_gif(state, out_gif, width_cap=1600):
     """Assemble an animated GIF of the replay: one frame per step,
     rendered at the map's natural pixel size (readability guard: frames
     are never scaled down; if a graph ever exceeds the cap, this warns
     instead of silently shrinking the type). The only export that shells
-    out: requires Chrome and ffmpeg."""
+    out: requires Chrome/Chromium and either ffmpeg or Pillow."""
     import shutil
     import subprocess
     import tempfile
-    chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-    if not Path(chrome).exists():
-        return {"error": "Chrome not found at " + chrome}
-    if not shutil.which("ffmpeg"):
-        return {"error": "ffmpeg not on PATH"}
+    chrome = _find_chrome()
+    if not chrome:
+        return {"error": "Chrome/Chromium not found (set CLAIMGROUND_CHROME or install google-chrome/chromium)"}
+    ffmpeg = shutil.which("ffmpeg")
+    pil_image = None
+    if not ffmpeg:
+        try:
+            from PIL import Image as pil_image
+        except ImportError:
+            return {"error": "neither ffmpeg nor Pillow (PIL) is available to assemble GIF"}
     width, height, _ = _svg_parts(state, links=False)
-    win_w = width + 56
+    win_w = max(width + 56, 480)
     warning = None
     if win_w > width_cap:
         warning = ("map natural width %dpx exceeds cap %dpx; frames will "
                    "crop, not shrink. A multi-row layout is the deferred "
                    "fix once a graph this size is real." % (win_w, width_cap))
         win_w = width_cap
-    win_h = height + 240
+    win_h = max(height + 240, 320)
     steps = _replay_steps(state)
     tmp = Path(tempfile.mkdtemp(prefix="cg-gif-"))
-    page = tmp / "replay.html"
-    page.write_text(to_replay(state), encoding="utf-8")
-    n = 0
-    for i in range(len(steps)):
-        holds = 4 if i == len(steps) - 1 else (2 if i == 0 else 1)
-        frame_src = None
-        for _h in range(holds):
-            dst = tmp / ("f%03d.png" % n)
-            n += 1
-            if frame_src is None:
-                subprocess.run(
-                    [chrome, "--headless=new", "--disable-extensions",
-                     "--window-size=%d,%d" % (win_w, win_h),
-                     "--screenshot=" + str(dst),
-                     "--virtual-time-budget=1500",
-                     "file://%s#step=%d&frame" % (page, i)],
-                    capture_output=True)
-                frame_src = dst
-            else:
-                shutil.copy2(frame_src, dst)
-    subprocess.run(
-        ["ffmpeg", "-y", "-framerate", "1.25", "-i", str(tmp / "f%03d.png"),
-         "-vf", "split[a][b];[a]palettegen=stats_mode=diff[p];"
-         "[b][p]paletteuse=dither=bayer:bayer_scale=4", out_gif],
-        capture_output=True)
-    size = Path(out_gif).stat().st_size if Path(out_gif).exists() else 0
-    shutil.rmtree(tmp)
+    try:
+        page = tmp / "replay.html"
+        page.write_text(to_replay(state), encoding="utf-8")
+        chrome_flags = [chrome, "--headless=new", "--disable-extensions",
+                        "--disable-gpu"]
+        if sys.platform.startswith("linux"):
+            chrome_flags.append("--no-sandbox")
+        frame_paths = []
+        n = 0
+        for i in range(len(steps)):
+            holds = 4 if i == len(steps) - 1 else (2 if i == 0 else 1)
+            frame_src = None
+            for _h in range(holds):
+                dst = tmp / ("f%03d.png" % n)
+                n += 1
+                if frame_src is None:
+                    res = subprocess.run(
+                        chrome_flags + [
+                            "--window-size=%d,%d" % (win_w, win_h),
+                            "--screenshot=" + str(dst),
+                            "--virtual-time-budget=1500",
+                            "file://%s#step=%d&frame" % (page, i)],
+                        capture_output=True, text=True)
+                    if res.returncode != 0 or not dst.exists():
+                        err = (res.stderr or "").strip().splitlines()[-1:] or ["unknown error"]
+                        return {"error": "Chrome screenshot failed at step %d: %s" % (i, err[0])}
+                    frame_src = dst
+                else:
+                    shutil.copy2(frame_src, dst)
+                frame_paths.append(dst)
+        if ffmpeg:
+            res = subprocess.run(
+                [ffmpeg, "-y", "-framerate", "1.25", "-i", str(tmp / "f%03d.png"),
+                 "-vf", "split[a][b];[a]palettegen=stats_mode=diff[p];"
+                 "[b][p]paletteuse=dither=bayer:bayer_scale=4", out_gif],
+                capture_output=True, text=True)
+            if res.returncode != 0 or not Path(out_gif).exists():
+                err = (res.stderr or "").strip().splitlines()[-1:] or ["unknown error"]
+                return {"error": "ffmpeg failed: " + err[0]}
+            encoder = "ffmpeg"
+        else:
+            imgs = [pil_image.open(p).convert("P", palette=pil_image.Palette.ADAPTIVE)
+                    for p in frame_paths]
+            imgs[0].save(out_gif, save_all=True, append_images=imgs[1:],
+                         duration=800, loop=0, optimize=True)
+            for im in imgs:
+                im.close()
+            encoder = "pillow"
+        size = Path(out_gif).stat().st_size if Path(out_gif).exists() else 0
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     out = {"written": out_gif, "frames": n,
-           "size_kb": round(size / 1024)}
+           "size_kb": round(size / 1024), "encoder": encoder}
     if warning:
         out["warning"] = warning
     return out
@@ -1401,6 +1552,8 @@ def to_argdown(state):
     """Export the graph as Argdown (export only, no round-trip).
     NUANCE, documented: Argdown's '+' means support; claimground's need
     edge means NECESSARY CONDITION. '-' matches attack exactly."""
+    if not state["nodes"]:
+        return ""
     root = state["nodes"][0]
     holed = {h["claim"] for h in state["holes"]}
     lp = state["linchpin"][-1] if state["linchpin"] else None
@@ -1419,7 +1572,7 @@ def to_argdown(state):
             return ""
         rs = ", ".join('"%s @ %s [%s]"'
                        % (e["source"], e["locator"],
-                          latest_grade(state, e["source"]) or "ungraded")
+                          latest_grade(state, e["source"], cid) or "ungraded")
                        for e in gs)
         return " {sources: [%s]}" % rs
 
@@ -1433,17 +1586,21 @@ def to_argdown(state):
             t += " #leaf"
         return t
 
-    def emit(cid, depth, marker):
+    def emit(cid, depth, marker, seen):
         pad = "  " * depth
+        if cid in seen:
+            lines.append("%s%s[%s]: (cycle)" % (pad, marker, cid))
+            return
+        branch = seen | {cid}
         lines.append("%s%s[%s]: %s%s%s"
                      % (pad, marker, cid, node(state, cid)["text"],
                         tags(cid), meta(cid)))
         for k in need_children(state, cid):
-            emit(k, depth + 1, "+ ")
+            emit(k, depth + 1, "+ ", branch)
         for a in attackers_of(state, cid):
-            emit(a, depth + 1, "- ")
+            emit(a, depth + 1, "- ", branch)
 
-    emit(root["id"], 0, "")
+    emit(root["id"], 0, "", set())
     return "\n".join(lines) + "\n"
 
 
@@ -1497,7 +1654,7 @@ def render(state, out_path):
         rec_html, rec_txt = [], []
         for cid in sp["claims"]:
             for e in ground_edges(state, cid):
-                grec = latest_grade_rec(state, e["source"])
+                grec = latest_grade_rec(state, e["source"], cid)
                 stampd = (" " + grec["date"]) if grec.get("date") else ""
                 rec_html.append("<b><a href='#claim-%s'>%s</a></b> &larr; "
                                 "<a href='#src-%s'>%s</a> @ %s [%s%s]"
@@ -1739,12 +1896,18 @@ def main(argv):
         print(__doc__)
         return 1
     cmd, path = argv[1], argv[2]
-    state = _load(path)
+    try:
+        state = _load(path)
+    except (OSError, json.JSONDecodeError) as exc:
+        _out({"error": "failed to load %s: %s" % (path, exc)})
+        return 1
     rest = argv[3:]
 
     if cmd == "validate":
         checks = validate(state)
-        _out({"ok": all(c["ok"] for c in checks), "checks": checks})
+        ok = all(c["ok"] for c in checks)
+        _out({"ok": ok, "checks": checks})
+        return 0 if ok else 1
     elif cmd == "close":
         res = try_close(state)
         if res[0] == "BROKEN" and "--record" in rest:
@@ -1766,13 +1929,25 @@ def main(argv):
             _save(path, state)
         _out({"applied": "--apply" in rest, "specs": specs})
     elif cmd == "fill":
+        if len(rest) < 2:
+            _out({"error": "usage: fill state.json <spec_id> <prose.txt>"})
+            return 1
         spec_id, prose_file = rest[0], rest[1]
+        if not any(b["spec"] == spec_id for b in state["bindings"]):
+            _out({"error": "unknown spec: " + spec_id})
+            return 1
         fill(state, spec_id, Path(prose_file).read_text(encoding="utf-8").strip())
         _save(path, state)
         _out({"filled": spec_id})
     elif cmd == "check":
+        if not rest:
+            _out({"error": "usage: check state.json <spec_id> [--accept]"})
+            return 1
         spec_id = rest[0]
-        sp = next(s for s in state["specs"] if s["id"] == spec_id)
+        sp = next((s for s in state["specs"] if s["id"] == spec_id), None)
+        if sp is None:
+            _out({"error": "unknown spec: " + spec_id})
+            return 1
         text = latest_prose(state, _address_of(state, spec_id))
         recs = mechanical(state, text, sp["target"])
         for r in recs:
@@ -1818,31 +1993,57 @@ def main(argv):
               "extracted": len(an["checkable"]),
               "unmapped": an["unmapped"], "uncovered": uncovered,
               "accepted": ok and "--accept" in rest})
+        return 0 if ok else 1
     elif cmd == "verdict":
         _out({"verdict": verdict(state)})
     elif cmd == "render":
+        if not rest:
+            _out({"error": "usage: render state.json <out.html>"})
+            return 1
         out = render(state, rest[0])
         _out({"written": str(out), "verdict": verdict(state)})
     elif cmd == "argdown":
+        if not rest:
+            _out({"error": "usage: argdown state.json <out.argdown>"})
+            return 1
         Path(rest[0]).write_text(to_argdown(state), encoding="utf-8")
         _out({"written": rest[0], "note": "export only; '+' means support "
               "in Argdown but necessary-condition in claimground"})
     elif cmd == "map":
+        if not rest:
+            _out({"error": "usage: map state.json <out.svg>"})
+            return 1
         Path(rest[0]).write_text(map_svg_standalone(state), encoding="utf-8")
         _out({"written": rest[0], "note": "standalone light-palette SVG, "
               "print-ready"})
     elif cmd == "replay":
+        if not rest:
+            _out({"error": "usage: replay state.json <out.html>"})
+            return 1
         Path(rest[0]).write_text(to_replay(state), encoding="utf-8")
         _out({"written": rest[0], "note": "animated run replay; open in a "
               "browser, or deep-link #step=N / #step=end"})
     elif cmd == "gif":
-        _out(export_gif(state, rest[0],
-                        int(rest[1]) if len(rest) > 1 else 1600))
+        if not rest:
+            _out({"error": "usage: gif state.json <out.gif> [width_cap]"})
+            return 1
+        try:
+            cap = int(rest[1]) if len(rest) > 1 else 1600
+        except ValueError:
+            _out({"error": "width_cap must be an integer"})
+            return 1
+        res = export_gif(state, rest[0], cap)
+        _out(res)
+        return 1 if "error" in res else 0
     else:
         print(__doc__)
         return 1
     return 0
 
 
-if __name__ == "__main__":
+def cli():
     sys.exit(main(sys.argv))
+
+
+if __name__ == "__main__":
+    cli()

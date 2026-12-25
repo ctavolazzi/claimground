@@ -1,6 +1,6 @@
 # claimground
 
-**Claim graph first, prose second.** v0.0.1
+**Claim graph first, prose second.** v0.0.10
 
 claimground builds the burden of proof behind one falsifiable sentence.
 It refuses topics, decomposes the claim into what it needs and what attacks
@@ -113,6 +113,9 @@ ever written; the report itself is the deliverable.
 
 ## CLI
 
+Run directly with Python (stdlib only), or install the `claimground` entry
+point with `pip install -e .`:
+
 ```bash
 python3 claimground_lib.py validate  state.json
 python3 claimground_lib.py close     state.json [--record]
@@ -121,10 +124,20 @@ python3 claimground_lib.py fill      state.json <spec_id> <prose.txt>
 python3 claimground_lib.py check     state.json <spec_id> [--accept]
 python3 claimground_lib.py verdict   state.json
 python3 claimground_lib.py render    state.json <out.html>
+python3 claimground_lib.py argdown   state.json <out.argdown>
+python3 claimground_lib.py map       state.json <out.svg>
+python3 claimground_lib.py replay    state.json <out.html>
+python3 claimground_lib.py gif       state.json <out.gif> [width_cap]
 ```
 
 The state schema is documented in the lib docstring. All writes are
 appends; latest record wins; the trail is the audit log.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
 
 ## Design lineage
 

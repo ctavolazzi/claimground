@@ -1,0 +1,168 @@
+"""Browser and GIF verification tests for claimground reports and replays.
+
+Requires Playwright (skips cleanly if Playwright is not installed).
+"""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+import claimground_lib as cg
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+ROBOT_STATE = REPO_ROOT / "examples" / "robot-cost-gap" / "state.json"
+REFUTED_STATE = REPO_ROOT / "examples" / "johnny-autoseed-cost" / "state.json"
+
+try:
+    from playwright.sync_api import sync_playwright
+    HAS_PLAYWRIGHT = True
+except ImportError:
+    HAS_PLAYWRIGHT = False
+
+
+@unittest.skipUnless(HAS_PLAYWRIGHT, "playwright not installed")
+class TestBrowserReportAndReplay(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls._pw = sync_playwright().start()
+        cls._browser = cls._pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._browser.close()
+        cls._pw.stop()
+
+    def test_supported_report_hover_and_embedded_replay(self):
+        state = cg._load(ROBOT_STATE)
+        with tempfile.TemporaryDirectory() as td:
+            report_path = Path(td) / "report.html"
+            cg.render(state, report_path)
+
+            page = self._browser.new_page(viewport={"width": 1440, "height": 900})
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+
+            page.goto(report_path.as_uri(), wait_until="load")
+            self.assertEqual(errors, [], f"Browser errors: {errors}")
+
+            # Verify unique SVG IDs inside the argument map
+            dup_ids = page.evaluate("""() => {
+                const els = Array.from(document.querySelectorAll('.mapwrap svg [id]'));
+                const seen = new Set(), dups = [];
+                for (const el of els) {
+                    if (seen.has(el.id)) dups.push(el.id);
+                    seen.add(el.id);
+                }
+                return dups;
+            }""")
+            self.assertEqual(dup_ids, [])
+
+            # Hover dual-testimony source chip s7: both c7 and a2 should stay lit
+            page.dispatch_event('a.mapchip[data-id="s7"]', "mouseenter")
+            lit_state = page.evaluate("""() => ({
+                s7Dim: document.querySelector('a.mapchip[data-id="s7"]').classList.contains('dim'),
+                c7Dim: document.querySelector('a.mapnode[data-id="c7"]').classList.contains('dim'),
+                a2Dim: document.querySelector('a.mapnode[data-id="a2"]').classList.contains('dim'),
+                c2Dim: document.querySelector('a.mapnode[data-id="c2"]').classList.contains('dim'),
+            })""")
+            self.assertFalse(lit_state["s7Dim"])
+            self.assertFalse(lit_state["c7Dim"])
+            self.assertFalse(lit_state["a2Dim"])
+            self.assertTrue(lit_state["c2Dim"])
+
+            page.dispatch_event('a.mapchip[data-id="s7"]', "mouseleave")
+            any_dim = page.evaluate(
+                "() => document.querySelectorAll('.mapwrap .dim').length"
+            )
+            self.assertEqual(any_dim, 0)
+
+            # Enter embedded replay, step forward/back, scrub, and exit cleanly
+            page.click("#rplay")
+            self.assertTrue(page.evaluate(
+                "() => document.getElementById('replayroot').classList.contains('replaying')"
+            ))
+            page.click("#rnext")
+            page.wait_for_timeout(200)
+            step_text = page.locator("#rstep").inner_text()
+            self.assertIn("/", step_text)
+            self.assertTrue(len(page.locator("#capbar").inner_text().strip()) > 0)
+
+            # Exit replay restores final graph state
+            page.click("#rplay")
+            self.assertFalse(page.evaluate(
+                "() => document.getElementById('replayroot').classList.contains('replaying')"
+            ))
+            future_count = page.evaluate(
+                "() => document.querySelectorAll('.mapwrap .fut').length"
+            )
+            self.assertEqual(future_count, 0)
+            self.assertEqual(errors, [])
+            page.close()
+
+    def test_refuted_standalone_replay_framemode(self):
+        state = cg._load(REFUTED_STATE)
+        with tempfile.TemporaryDirectory() as td:
+            replay_path = Path(td) / "replay.html"
+            replay_path.write_text(cg.to_replay(state), encoding="utf-8")
+
+            page = self._browser.new_page(viewport={"width": 1440, "height": 900})
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(replay_path.as_uri() + "#step=end&frame", wait_until="load")
+            page.wait_for_timeout(250)
+
+            self.assertEqual(errors, [])
+            self.assertTrue(page.evaluate(
+                "() => document.getElementById('replayroot').classList.contains('framemode')"
+            ))
+            cap = page.locator("#capbar").inner_text()
+            self.assertIn("VERDICT", cap)
+            self.assertIn("REFUTED", cap)
+            # Kill path should be highlighted on the dead claim c6
+            self.assertTrue(page.evaluate(
+                "() => document.getElementById('mn-c6').classList.contains('n-dead')"
+            ))
+            page.close()
+
+
+class TestGifExport(unittest.TestCase):
+
+    def test_export_gif_on_minimal_state(self):
+        chrome = cg._find_chrome()
+        if not chrome:
+            self.skipTest("Chrome/Chromium not installed")
+        state = {
+            "nodes": [
+                {"id": "c1", "text": "Widget A costs less than widget B"},
+                {"id": "c2", "text": "Widget A sells for $10"},
+            ],
+            "edges": [
+                {"kind": "need", "src": "c1", "dst": "c2"},
+                {"kind": "ground", "claim": "c2", "source": "s1",
+                 "locator": "pricing", "quote": "Widget A is $10."},
+            ],
+            "sources": [{"id": "s1", "ref": "Price sheet", "bears_on": "c2"}],
+            "grades": [{"source": "s1", "grade": "LIVE", "date": "2026-08-04"}],
+            "holes": [],
+            "linchpin": ["c2"],
+            "leaves": ["c2"],
+            "specs": [],
+            "bindings": [],
+            "prose": [],
+            "trail": [],
+            "done": [],
+        }
+        with tempfile.TemporaryDirectory() as td:
+            out_gif = Path(td) / "replay.gif"
+            res = cg.export_gif(state, str(out_gif))
+            self.assertNotIn("error", res, res)
+            self.assertTrue(out_gif.exists())
+            header = out_gif.read_bytes()[:6]
+            self.assertIn(header, (b"GIF87a", b"GIF89a"))
+            self.assertGreater(res["frames"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

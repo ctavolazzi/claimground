@@ -1,0 +1,437 @@
+"""Unit tests for claimground_lib (stdlib only)."""
+
+import copy
+import io
+import json
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+import claimground_lib as cg
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+EXAMPLES_DIR = REPO_ROOT / "examples"
+
+
+def _minimal_closed_state():
+    return {
+        "nodes": [
+            {"id": "c1", "text": "Widget A costs less than widget B"},
+            {"id": "c2", "text": "Widget A sells for $10"},
+            {"id": "c3", "text": "Widget B sells for $25"},
+        ],
+        "edges": [
+            {"kind": "need", "src": "c1", "dst": "c2"},
+            {"kind": "need", "src": "c1", "dst": "c3"},
+            {"kind": "ground", "claim": "c2", "source": "s1",
+             "locator": "pricing table", "quote": "Widget A is $10 per unit."},
+            {"kind": "ground", "claim": "c3", "source": "s2",
+             "locator": "catalog page 4", "quote": "Widget B lists at $25."},
+        ],
+        "sources": [
+            {"id": "s1", "ref": "Vendor A price sheet", "bears_on": "c2"},
+            {"id": "s2", "ref": "Vendor B catalog", "bears_on": "c3"},
+        ],
+        "grades": [
+            {"source": "s1", "grade": "LIVE", "date": "2026-08-04"},
+            {"source": "s2", "grade": "LIVE", "date": "2026-08-04"},
+        ],
+        "holes": [],
+        "linchpin": ["c2"],
+        "leaves": ["c2", "c3"],
+        "specs": [],
+        "bindings": [],
+        "prose": [],
+        "trail": [],
+        "done": [],
+    }
+
+
+def _run_cli(*args):
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = cg.main(["claimground"] + list(args))
+    out = buf.getvalue().strip()
+    try:
+        parsed = json.loads(out)
+    except json.JSONDecodeError:
+        parsed = out
+    return rc, parsed
+
+
+class TestValidateAndClose(unittest.TestCase):
+
+    def test_validate_minimal_ok(self):
+        checks = cg.validate(_minimal_closed_state())
+        self.assertTrue(all(c["ok"] for c in checks), checks)
+
+    def test_validate_rejects_need_cycle(self):
+        state = {
+            "nodes": [
+                {"id": "c1", "text": "Root claim"},
+                {"id": "c2", "text": "Branch A"},
+                {"id": "c3", "text": "Branch B"},
+            ],
+            "edges": [
+                {"kind": "need", "src": "c1", "dst": "c2"},
+                {"kind": "need", "src": "c2", "dst": "c3"},
+                {"kind": "need", "src": "c3", "dst": "c2"},
+            ],
+            "sources": [],
+            "grades": [],
+        }
+        checks = {c["check"]: c for c in cg.validate(state)}
+        self.assertFalse(checks["edges.acyclic"]["ok"])
+        self.assertIn("c2->c3->c2", checks["edges.acyclic"]["detail"])
+        self.assertFalse(cg.fully_grounded(state, "c1"))
+        res = cg.try_close(state)
+        self.assertEqual(res[0], "BROKEN")
+        self.assertEqual(res[2], "need cycle")
+
+    def test_try_close_partial_branch_cycle_breaks(self):
+        state = _minimal_closed_state()
+        state["nodes"].extend([
+            {"id": "c4", "text": "Circular premise 1"},
+            {"id": "c5", "text": "Circular premise 2"},
+        ])
+        state["edges"].extend([
+            {"kind": "need", "src": "c1", "dst": "c4"},
+            {"kind": "need", "src": "c4", "dst": "c5"},
+            {"kind": "need", "src": "c5", "dst": "c4"},
+        ])
+        res = cg.try_close(state)
+        self.assertEqual(res[0], "BROKEN")
+        self.assertEqual(res[2], "need cycle")
+
+    def test_try_close_empty_and_floating(self):
+        empty = {"nodes": [], "edges": [], "sources": [], "grades": [],
+                 "holes": [], "linchpin": [], "leaves": [], "specs": [],
+                 "bindings": [], "prose": [], "trail": [], "done": []}
+        self.assertEqual(cg.try_close(empty), ("OPEN", []))
+
+        st = _minimal_closed_state()
+        st["edges"] = [e for e in st["edges"] if e.get("claim") != "c3"]
+        self.assertEqual(cg.try_close(st), ("OPEN", ["c3"]))
+
+    def test_try_close_walled_or_dead_non_linchpin_leaf_stays_open(self):
+        # WALLED grounds nothing: a non-linchpin leaf with only a WALLED or
+        # DEAD or ungraded source must NOT close as CLOSED.
+        for grade in ("WALLED", "DEAD", None):
+            st = _minimal_closed_state()
+            st["grades"] = [{"source": "s1", "grade": "LIVE"}]
+            if grade is not None:
+                st["grades"].append({"source": "s2", "grade": grade})
+            res = cg.try_close(st)
+            self.assertEqual(res, ("OPEN", ["c3"]), f"grade={grade}")
+
+    def test_try_close_bare_linchpin_breaks(self):
+        st = _minimal_closed_state()
+        st["grades"] = [
+            {"source": "s1", "grade": "WALLED"},
+            {"source": "s2", "grade": "LIVE"},
+        ]
+        self.assertEqual(cg.try_close(st), ("BROKEN", "c2", "linchpin bare"))
+
+    def test_try_close_hole_on_need_chain_breaks_but_hole_on_attack_does_not(self):
+        st = _minimal_closed_state()
+        st["nodes"].append({"id": "a1", "text": "Unfounded counter-claim"})
+        st["edges"].append({"kind": "attack", "src": "c1", "dst": "a1"})
+        st["holes"].append({"claim": "a1", "why": "No evidence exists"})
+        self.assertEqual(cg.try_close(st), ("CLOSED",))
+
+        st2 = _minimal_closed_state()
+        st2["holes"].append({"claim": "c3", "why": "Catalog disappeared"})
+        self.assertEqual(cg.try_close(st2), ("BROKEN", "c3", "ungroundable"))
+
+    def test_try_close_unanswered_attack_breaks_answered_closes(self):
+        st = _minimal_closed_state()
+        st["nodes"].append({"id": "a1", "text": "Hidden shipping fee doubles cost"})
+        st["edges"].extend([
+            {"kind": "attack", "src": "c3", "dst": "a1"},
+            {"kind": "ground", "claim": "a1", "source": "s3", "locator": "FAQ"},
+        ])
+        st["sources"].append({"id": "s3", "ref": "Shipping FAQ", "bears_on": "a1"})
+        st["grades"].append({"source": "s3", "grade": "LIVE"})
+        # Target c3 is grounded, so attack is answered -> CLOSED
+        self.assertEqual(cg.try_close(st), ("CLOSED",))
+
+        # Now make target c3 unlive (WALLED) -> attack stands -> BROKEN
+        st["grades"].append({"source": "s2", "grade": "WALLED"})
+        self.assertEqual(cg.try_close(st), ("BROKEN", "c3", "attack stands"))
+
+    def test_per_claim_dual_testimony_and_regrade(self):
+        st = _minimal_closed_state()
+        # s1 grounds both c2 and c3
+        st["edges"] = [
+            {"kind": "need", "src": "c1", "dst": "c2"},
+            {"kind": "need", "src": "c1", "dst": "c3"},
+            {"kind": "ground", "claim": "c2", "source": "s1", "locator": "p1"},
+            {"kind": "ground", "claim": "c3", "source": "s1", "locator": "p2"},
+        ]
+        st["grades"] = [
+            {"source": "s1", "grade": "LIVE"},
+            {"source": "s1", "grade": "SAYS_OTHERWISE", "claim": "c3"},
+        ]
+        # c2 remains LIVE while c3 is contradicted
+        self.assertEqual(cg.latest_grade(st, "s1", "c2"), "LIVE")
+        self.assertEqual(cg.latest_grade(st, "s1", "c3"), "SAYS_OTHERWISE")
+        self.assertTrue(cg._live_grounded(st, "c2"))
+        self.assertFalse(cg._live_grounded(st, "c3"))
+        self.assertEqual(cg.try_close(st), ("BROKEN", "c3", "source contradicts"))
+
+        # Re-grading (s1, c3) to LIVE clears the contradiction
+        st["grades"].append({"source": "s1", "grade": "LIVE", "claim": "c3"})
+        self.assertIsNone(cg._contradicted(st, "c3"))
+        self.assertEqual(cg.try_close(st), ("CLOSED",))
+
+        # A claim-scoped SAYS_OTHERWISE followed by source-wide DEAD clears contradiction
+        st["grades"].append({"source": "s1", "grade": "SAYS_OTHERWISE", "claim": "c3"})
+        self.assertEqual(cg._contradicted(st, "c3"), "s1")
+        st["grades"].append({"source": "s1", "grade": "DEAD"})
+        self.assertIsNone(cg._contradicted(st, "c3"))
+
+    def test_validate_checks_grade_claim_ids(self):
+        st = _minimal_closed_state()
+        st["grades"].append({"source": "s1", "grade": "LIVE", "claim": "c999"})
+        checks = {c["check"]: c for c in cg.validate(st)}
+        self.assertFalse(checks["grades.wellformed"]["ok"])
+
+
+class TestFiveLayerCheck(unittest.TestCase):
+
+    def _planned_state(self):
+        st = _minimal_closed_state()
+        specs = cg.plan_passages(st)
+        cg.materialize(st, specs)
+        return st
+
+    def test_layer1_mechanical_checks(self):
+        st = self._planned_state()
+        recs = {r["check"]: r for r in cg.mechanical(st, "short", 100)}
+        self.assertFalse(recs["words.in_range"]["ok"])
+
+        em_dash = "\u2014"
+        recs = {r["check"]: r for r in cg.mechanical(st, "a " + em_dash + " b [src:s99]", 4)}
+        self.assertFalse(recs["banned.absent"]["ok"])
+        self.assertFalse(recs["refs.resolve"]["ok"])
+
+        recs = {r["check"]: r for r in cg.mechanical(st, "Widget A sells for $10 [src:s1].", 6)}
+        self.assertTrue(all(r["ok"] for r in recs.values()))
+
+    def test_layer2_extraction_and_typographic_quotes(self):
+        self.assertEqual(len(cg.extract("There is no cheaper widget.")), 1)
+        self.assertEqual(len(cg.extract("She said \u201cwidget price holds\u201d today.")), 1)
+        self.assertEqual(len(cg.extract("Simple transitional note.")), 0)
+
+    def test_layer3_aliases_and_fused_sentences(self):
+        st = self._planned_state()
+        st["nodes"][0]["aliases"] = ["A beats B on price"]
+        st["nodes"][2]["aliases"] = ["retails"]
+        an = cg.analyze(st, "A beats B on price. Widget B retails for $25.", ["c1", "c3"])
+        self.assertEqual(an["unmapped"], [])
+        self.assertTrue(an["mapping"]["c1"])
+        self.assertTrue(an["mapping"]["c3"])
+
+        # Fused sentence expressing two claims maps to both
+        an_fused = cg.analyze(
+            st,
+            "Widget A costs less than widget B, and widget B sells for $25.",
+            ["c1", "c3"],
+        )
+        self.assertEqual(an_fused["unmapped"], [])
+        self.assertEqual(an_fused["mapping"]["c1"], [0])
+        self.assertEqual(an_fused["mapping"]["c3"], [0])
+
+        # Unmapped checkable sentence fails layer 3
+        an_bad = cg.analyze(st, "Widget B sells for $25. Studies show widget C doubles output.", ["c1", "c3"])
+        self.assertEqual(len(an_bad["unmapped"]), 1)
+
+    def test_layer4_coverage_catches_silent_omission(self):
+        st = self._planned_state()
+        an = cg.analyze(st, "Widget B sells for $25.", ["c1", "c3"])
+        uncovered = [c for c in ["c1", "c3"] if not an["mapping"][c]]
+        self.assertEqual(uncovered, ["c1"])
+
+    def test_layer5_numerals_ignore_src_pointers_and_identifiers(self):
+        st = self._planned_state()
+        st["nodes"][1]["text"] = "FarmBot v18 sells for $10"
+        text = "FarmBot v18 sells for $10 [src:s1]."
+        an = cg.analyze(st, text, ["c2"])
+        num_bad, quote_bad = cg.custody_checks(st, an, ["c2"])
+        self.assertEqual(num_bad, [])
+        self.assertEqual(quote_bad, [])
+
+        # Drifted numeral is caught
+        drifted = "FarmBot v18 sells for $12 [src:s1]."
+        an_drift = cg.analyze(st, drifted, ["c2"])
+        num_bad, _ = cg.custody_checks(st, an_drift, ["c2"])
+        self.assertEqual(len(num_bad), 1)
+        self.assertIn("12", num_bad[0])
+
+    def test_layer5_quotes_ascii_and_curly(self):
+        st = self._planned_state()
+        ok_text = 'Widget A sells for $10, per "Widget A is $10 per unit."'
+        an_ok = cg.analyze(st, ok_text, ["c2"])
+        _, q_bad = cg.custody_checks(st, an_ok, ["c2"])
+        self.assertEqual(q_bad, [])
+
+        # Curly quote matching recorded quote passes
+        curly_ok = "Widget A sells for $10, per \u201cWidget A is $10 per unit.\u201d"
+        an_cok = cg.analyze(st, curly_ok, ["c2"])
+        _, q_bad = cg.custody_checks(st, an_cok, ["c2"])
+        self.assertEqual(q_bad, [])
+
+        # Invented curly quote fails custody
+        curly_bad = "Widget A sells for $10, per \u201cfabricated vendor promise\u201d."
+        an_cbad = cg.analyze(st, curly_bad, ["c2"])
+        _, q_bad = cg.custody_checks(st, an_cbad, ["c2"])
+        self.assertEqual(q_bad, ["fabricated vendor promise"])
+
+
+class TestRenderingAndExports(unittest.TestCase):
+
+    def test_empty_and_cyclic_states_render_safely(self):
+        empty = {"nodes": [], "edges": [], "sources": [], "grades": [],
+                 "holes": [], "linchpin": [], "leaves": [], "specs": [],
+                 "bindings": [], "prose": [], "trail": [], "done": []}
+        self.assertEqual(cg.to_argdown(empty), "")
+        self.assertEqual(cg.map_svg_standalone(empty), "")
+        self.assertIn("claimground replay", cg.to_replay(empty))
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "empty.html"
+            cg.render(empty, out)
+            self.assertIn("UNDECIDED", out.read_text(encoding="utf-8"))
+
+        cyclic = _minimal_closed_state()
+        cyclic["edges"].append({"kind": "need", "src": "c2", "dst": "c1"})
+        self.assertIn("(cycle)", cg.to_argdown(cyclic))
+        self.assertIn("BROKEN", cg.to_replay(cyclic))
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "cyclic.html"
+            cg.render(cyclic, out)
+            self.assertIn("(cycle)", out.read_text(encoding="utf-8"))
+
+    def test_duplicate_ground_edges_get_unique_svg_and_replay_ids(self):
+        st = _minimal_closed_state()
+        st["edges"].append({
+            "kind": "ground", "claim": "c2", "source": "s1",
+            "locator": "appendix B", "quote": "Confirmed $10 list price."
+        })
+        _, _, body = cg._svg_parts(st, links=True)
+        self.assertIn('id="mg-c2-s1"', body)
+        self.assertIn('id="mg-c2-s1-2"', body)
+        steps = cg._replay_steps(st)
+        shown = [el for step in steps for el in step["show"]]
+        self.assertIn("mg-c2-s1", shown)
+        self.assertIn("mg-c2-s1-2", shown)
+
+
+class TestExamplesAndCLI(unittest.TestCase):
+
+    def test_all_shipped_examples(self):
+        cases = [
+            (EXAMPLES_DIR / "state.json", "CLOSED", "SUPPORTED"),
+            (EXAMPLES_DIR / "state-refuted.json", "BROKEN", "REFUTED(c3: source contradicts)"),
+            (EXAMPLES_DIR / "johnny-autoseed-cost" / "state.json", "BROKEN", "REFUTED(c6: ungroundable)"),
+            (EXAMPLES_DIR / "robot-cost-gap" / "state.json", "CLOSED", "SUPPORTED"),
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            for idx, (path, expected_close, expected_verdict) in enumerate(cases):
+                rc, val = _run_cli("validate", str(path))
+                self.assertEqual(rc, 0, f"{path}: {val}")
+                self.assertTrue(val["ok"])
+
+                rc, cls = _run_cli("close", str(path))
+                self.assertEqual(rc, 0)
+                self.assertEqual(cls["state"], expected_close)
+
+                rc, verd = _run_cli("verdict", str(path))
+                self.assertEqual(rc, 0)
+                self.assertEqual(verd["verdict"], expected_verdict)
+
+                state = cg._load(path)
+                for sp in state["specs"]:
+                    rc, chk = _run_cli("check", str(path), sp["id"])
+                    self.assertEqual(rc, 0, f"{path} {sp['id']}: {chk}")
+                    self.assertTrue(chk["ok"])
+
+                for cmd, ext in (("render", ".html"), ("map", ".svg"),
+                                 ("argdown", ".argdown"), ("replay", "-replay.html")):
+                    out = tdp / f"ex{idx}{ext}"
+                    rc, res = _run_cli(cmd, str(path), str(out))
+                    self.assertEqual(rc, 0, res)
+                    self.assertTrue(out.exists() and out.stat().st_size > 0)
+
+    def test_cli_nonzero_exit_codes_and_error_handling(self):
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            # Nonexistent state file
+            rc, res = _run_cli("validate", str(tdp / "missing.json"))
+            self.assertEqual(rc, 1)
+            self.assertIn("error", res)
+
+            # Invalid state returns rc=1 on validate
+            bad = tdp / "bad.json"
+            bad.write_text(json.dumps({"nodes": []}), encoding="utf-8")
+            rc, res = _run_cli("validate", str(bad))
+            self.assertEqual(rc, 1)
+            self.assertFalse(res["ok"])
+
+            # Valid state with missing args / unknown spec returns rc=1 cleanly
+            good = tdp / "good.json"
+            good.write_text(json.dumps(_minimal_closed_state()), encoding="utf-8")
+            rc, res = _run_cli("render", str(good))
+            self.assertEqual(rc, 1)
+            self.assertIn("error", res)
+
+            rc, res = _run_cli("check", str(good), "p999")
+            self.assertEqual(rc, 1)
+            self.assertIn("unknown spec", res["error"])
+
+            rc, res = _run_cli("gif", str(good), str(tdp / "out.gif"), "notanint")
+            self.assertEqual(rc, 1)
+            self.assertIn("error", res)
+
+    def test_end_to_end_cli_phase1_to_phase2(self):
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            st_path = tdp / "state.json"
+            st_path.write_text(json.dumps(_minimal_closed_state()), encoding="utf-8")
+
+            rc, _ = _run_cli("validate", str(st_path))
+            self.assertEqual(rc, 0)
+            rc, res = _run_cli("plan", str(st_path), "--apply")
+            self.assertEqual(rc, 0)
+            self.assertTrue(res["applied"])
+
+            p1 = tdp / "p1.txt"
+            p1.write_text(
+                "Widget A costs less than widget B across standard pricing. "
+                "Widget B sells for $25 [src:s2].",
+                encoding="utf-8",
+            )
+            p2 = tdp / "p2.txt"
+            p2.write_text(
+                "Widget A sells for $10 [src:s1], per \"Widget A is $10 per unit.\"",
+                encoding="utf-8",
+            )
+
+            self.assertEqual(_run_cli("fill", str(st_path), "p1", str(p1))[0], 0)
+            self.assertEqual(_run_cli("fill", str(st_path), "p2", str(p2))[0], 0)
+
+            rc1, r1 = _run_cli("check", str(st_path), "p1", "--accept")
+            self.assertEqual(rc1, 0, r1)
+            self.assertTrue(r1["accepted"])
+            rc2, r2 = _run_cli("check", str(st_path), "p2", "--accept")
+            self.assertEqual(rc2, 0, r2)
+            self.assertTrue(r2["accepted"])
+
+            rc, v = _run_cli("verdict", str(st_path))
+            self.assertEqual(rc, 0)
+            self.assertEqual(v["verdict"], "SUPPORTED")
+
+
+if __name__ == "__main__":
+    unittest.main()

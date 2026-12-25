@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claimground"
+version = "0.0.10"
+description = "Claim graph first, prose second. Build the burden of proof behind one falsifiable sentence."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+gif = ["Pillow"]
+dev = ["Pillow", "playwright"]
+
+[project.scripts]
+claimground = "claimground_lib:cli"
+
+[tool.setuptools]
+py-modules = ["claimground_lib"]

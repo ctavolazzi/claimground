@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.0.10 (2026-12-25)
+
+Soundness, custody, cross-platform export, packaging, and tests:
+
+- Graph soundness: `validate` now checks `edges.acyclic` for `need` cycles
+  and validates claim IDs on claim-scoped grades; `try_close` rejects
+  need-edge cycles (`BROKEN: need cycle`) and refuses to close when any
+  non-linchpin need-chain leaf has only `WALLED`, `DEAD`, or ungraded
+  grounding (`OPEN` instead of falsely `CLOSED`).
+- Per-claim grading: `latest_grade` and `latest_grade_rec` now accept an
+  optional claim ID so dual-testimony sources keep independent grades per
+  claim and re-grading a previously `SAYS_OTHERWISE` claim clears the
+  contradiction.
+- Layer 3 & 5 fixes: `_claim_overlap` scores full alternate-phrasing
+  aliases independently and short synonym aliases without diluting the
+  base claim denominator; `_numerals` strips `[src:...]` pointers and
+  ignores digits inside alphanumeric identifiers (`v18`, `FD20`), and
+  `custody_checks` / `_is_checkable` now cover typographic double quotes.
+- Cross-platform GIF export: `export_gif` discovers Chrome/Chromium across
+  macOS and Linux (or `CLAIMGROUND_CHROME`), checks subprocess exit codes,
+  cleans up temp dirs in `finally`, and falls back to Pillow when `ffmpeg`
+  is absent.
+- Render and CLI hardening: cycle-safe `_tree_html`, `_tree_text`,
+  `to_argdown`, and kill-path walks; empty-graph guards; unique SVG/replay
+  IDs for multiple ground edges sharing `(claim, source)`; non-zero exit
+  codes and structured JSON errors on CLI failures.
+- Packaging and tests: added `pyproject.toml` (`claimground` console entry
+  point, zero runtime dependencies) and `tests/` covering unit logic, all
+  five check layers, shipped examples, Playwright browser interactions,
+  and GIF export.
+
 ## 0.0.3 (2026-08-04)
 
 Report usability, all in service of the custody walk:
