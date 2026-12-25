@@ -458,6 +458,160 @@ class TestExamplesAndCLI(unittest.TestCase):
             rc, v = _run_cli("verdict", str(st_path))
             self.assertEqual(rc, 0)
             self.assertEqual(v["verdict"], "SUPPORTED")
+            self.assertIn("judgments", v)
+            self.assertGreaterEqual(v["judgments"]["total"], 2)
+
+
+class TestComputedClaimsAndTelemetry(unittest.TestCase):
+
+    def _computed_state(self, expr="(7995 / 4) > (17.15 * 10)"):
+        return {
+            "nodes": [
+                {"id": "c1", "text": "Robot cost per bed exceeds ten times hourly labor"},
+                {"id": "c2", "text": "Robot costs $7,995 and covers 4 beds"},
+                {"id": "c3", "text": "Hired labor costs $17.15 per hour"},
+                {
+                    "id": "c4",
+                    "text": "Robot amortization of $1,998.75 per bed exceeds $171.50",
+                    "kind": "computed",
+                    "derivation": {
+                        "inputs": ["c2", "c3"],
+                        "formula": "7995 / 4 = 1998.75 vs 17.15 * 10 = 171.50",
+                        "expr": expr,
+                    },
+                },
+            ],
+            "edges": [
+                {"kind": "need", "src": "c1", "dst": "c2"},
+                {"kind": "need", "src": "c1", "dst": "c3"},
+                {"kind": "need", "src": "c1", "dst": "c4"},
+                {"kind": "ground", "claim": "c2", "source": "s1",
+                 "locator": "pricing", "quote": "Genesis XL costs $7,995 for 4 beds."},
+                {"kind": "ground", "claim": "c3", "source": "s2",
+                 "locator": "wage table", "quote": "Median wage is $17.15 per hour."},
+            ],
+            "sources": [
+                {"id": "s1", "ref": "Vendor pricing", "bears_on": "c2"},
+                {"id": "s2", "ref": "BLS wages", "bears_on": "c3"},
+            ],
+            "grades": [
+                {"source": "s1", "grade": "LIVE", "date": "2026-08-04"},
+                {"source": "s2", "grade": "LIVE", "date": "2026-08-04"},
+            ],
+            "holes": [],
+            "linchpin": ["c4"],
+            "leaves": ["c2", "c3", "c4"],
+            "specs": [],
+            "bindings": [],
+            "prose": [],
+            "trail": [
+                {"event": "grade", "source": "s1", "judgments": 2},
+                {"event": "grade", "source": "s2", "judgments": 2},
+                {"event": "compute", "claim": "c4", "judgments": 1},
+            ],
+            "done": [],
+        }
+
+    def test_eval_derivation_safe_and_rejects_code_execution(self):
+        self.assertAlmostEqual(cg.eval_derivation("7995 / 4"), 1998.75)
+        self.assertTrue(cg.eval_derivation("(7995 / 4) > (17.15 * 10)"))
+        self.assertFalse(cg.eval_derivation("(7995 / 4) < 17.15"))
+        self.assertTrue(cg.eval_derivation("1 < 2 < 3"))
+        for bad in (
+            "__import__('os').system('echo hi')",
+            "open('/etc/passwd')",
+            "x + 1",
+            "1 / 0",
+            "2 ** 10000",
+            "'abc'",
+            "True",
+        ):
+            with self.assertRaises(ValueError, msg=f"should reject {bad!r}"):
+                cg.eval_derivation(bad)
+
+    def test_computed_true_closes_and_false_refutes(self):
+        st_ok = self._computed_state("(7995 / 4) > (17.15 * 10)")
+        self.assertTrue(all(c["ok"] for c in cg.validate(st_ok)))
+        self.assertEqual(cg.floating(st_ok), [])
+        self.assertEqual(cg.try_close(st_ok), ("CLOSED",))
+
+        # False expression refutes mechanically in phase 1
+        st_false = self._computed_state("(7995 / 4) < 17.15")
+        self.assertTrue(all(c["ok"] for c in cg.validate(st_false)))
+        self.assertEqual(cg.try_close(st_false), ("BROKEN", "c4", "derivation false"))
+
+        # Ungrounded input breaks computed linchpin
+        st_unlive = self._computed_state("(7995 / 4) > (17.15 * 10)")
+        st_unlive["grades"].append({"source": "s2", "grade": "WALLED"})
+        self.assertFalse(cg._live_grounded(st_unlive, "c4"))
+        self.assertEqual(cg.try_close(st_unlive), ("BROKEN", "c4", "linchpin bare"))
+
+    def test_computed_validation_and_derive_cycle(self):
+        st = self._computed_state()
+        st["nodes"][1]["kind"] = "computed"
+        st["nodes"][1]["derivation"] = {"inputs": ["c4"], "formula": "cyclic"}
+        checks = {c["check"]: c for c in cg.validate(st)}
+        self.assertFalse(checks["edges.acyclic"]["ok"])
+        self.assertEqual(cg.try_close(st)[2], "need cycle")
+
+        bad = self._computed_state("1 / 0")
+        checks = {c["check"]: c for c in cg.validate(bad)}
+        self.assertFalse(checks["computed.wellformed"]["ok"])
+
+    def test_computed_custody_inherits_input_numerals_and_renders(self):
+        st = self._computed_state()
+        specs = cg.plan_passages(st)
+        cg.materialize(st, specs)
+        lp_spec = next(s for s in st["specs"] if s["label"] == "linchpin")
+        prose = (
+            "Robot amortization of $1,998.75 per bed exceeds $171.50, "
+            "derived from $7,995 across 4 beds versus $17.15 per hour."
+        )
+        an = cg.analyze(st, prose, lp_spec["claims"])
+        num_bad, quote_bad = cg.custody_checks(st, an, lp_spec["claims"])
+        self.assertEqual(num_bad, [])
+        self.assertEqual(quote_bad, [])
+
+        # Drifted numeral in computed claim prose is still caught
+        bad_prose = "Robot amortization of $1,998.75 per bed exceeds $999.00."
+        an_bad = cg.analyze(st, bad_prose, lp_spec["claims"])
+        num_bad, _ = cg.custody_checks(st, an_bad, lp_spec["claims"])
+        self.assertEqual(len(num_bad), 1)
+        self.assertIn("999.00", num_bad[0])
+
+        # Argdown, SVG, replay, and HTML report include computed derivation metadata
+        argdown = cg.to_argdown(st)
+        self.assertIn("#computed", argdown)
+        self.assertIn("1998.75", argdown)
+        steps = cg._replay_steps(st)
+        self.assertTrue(any(s["k"] == "COMPUTE" for s in steps))
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "computed.html"
+            cg.render(st, out)
+            page = out.read_text(encoding="utf-8")
+            self.assertIn('id="md-c4-c2"', page)
+            self.assertIn('id="md-c4-c3"', page)
+            self.assertIn("COMPUTED", page)
+            self.assertIn("5 (1.7/leaf)", page)
+
+    def test_judgment_stats_explicit_and_inferred_and_validation(self):
+        st = self._computed_state()
+        js = cg.judgment_stats(st)
+        self.assertEqual(js["source"], "explicit")
+        self.assertEqual(js["total"], 5)
+        self.assertEqual(js["leaves"], 3)
+        self.assertAlmostEqual(js["per_leaf"], 1.67)
+
+        # Inferred fallback when trail has no explicit judgments
+        st["trail"] = [{"event": "work_across", "source": "s1"}]
+        js_inf = cg.judgment_stats(st)
+        self.assertEqual(js_inf["source"], "inferred")
+        self.assertEqual(js_inf["total"], 4)  # 2 grades + 0 holes + 1 work_across + 1 computed
+
+        # Invalid judgments value fails validation
+        st["trail"].append({"event": "grade", "judgments": -1})
+        checks = {c["check"]: c for c in cg.validate(st)}
+        self.assertFalse(checks["trail.judgments"]["ok"])
 
 
 if __name__ == "__main__":

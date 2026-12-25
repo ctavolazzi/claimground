@@ -50,6 +50,12 @@ Use WebSearch and WebFetch to find REAL sources. Discipline:
 - Cannot ground a leaf? Either decompose it smaller or declare a hole with
   an honest why. NEVER fabricate a source, a locator, or a quote. A hole
   is the honest move and the engine prices it correctly.
+- Derived arithmetic over grounded leaves? Use a `"kind": "computed"` node
+  with `"derivation": {"inputs": ["c2", "c3"], "formula": "...", "expr": "..."}`
+  instead of a workaround hole. Optional `expr` is evaluated safely via AST;
+  `False` refutes the claim mechanically in Phase 1.
+- Log optional `"judgments": N` counts on trail events so the report tracks
+  ACH judgment load per leaf.
 
 **3. Close.** `python3 ~/Code/claimground/claimground_lib.py close state.json --record`.
 BROKEN means REFUTED and the run ends here, before any prose: render the

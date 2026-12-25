@@ -126,6 +126,77 @@ class TestBrowserReportAndReplay(unittest.TestCase):
             ))
             page.close()
 
+    def test_computed_claim_hover_and_replay(self):
+        state = {
+            "nodes": [
+                {"id": "c1", "text": "Robot cost per bed exceeds ten times hourly labor"},
+                {"id": "c2", "text": "Robot costs $7,995 and covers 4 beds"},
+                {"id": "c3", "text": "Hired labor costs $17.15 per hour"},
+                {
+                    "id": "c4",
+                    "text": "Robot amortization of $1,998.75 per bed exceeds $171.50",
+                    "kind": "computed",
+                    "derivation": {
+                        "inputs": ["c2", "c3"],
+                        "formula": "7995 / 4 = 1998.75 vs 17.15 * 10 = 171.50",
+                        "expr": "(7995 / 4) > (17.15 * 10)",
+                    },
+                },
+            ],
+            "edges": [
+                {"kind": "need", "src": "c1", "dst": "c2"},
+                {"kind": "need", "src": "c1", "dst": "c3"},
+                {"kind": "need", "src": "c1", "dst": "c4"},
+                {"kind": "ground", "claim": "c2", "source": "s1",
+                 "locator": "pricing", "quote": "Genesis XL costs $7,995 for 4 beds."},
+                {"kind": "ground", "claim": "c3", "source": "s2",
+                 "locator": "wage table", "quote": "Median wage is $17.15 per hour."},
+            ],
+            "sources": [
+                {"id": "s1", "ref": "Vendor pricing", "bears_on": "c2"},
+                {"id": "s2", "ref": "BLS wages", "bears_on": "c3"},
+            ],
+            "grades": [
+                {"source": "s1", "grade": "LIVE", "date": "2026-08-04"},
+                {"source": "s2", "grade": "LIVE", "date": "2026-08-04"},
+            ],
+            "holes": [],
+            "linchpin": ["c4"],
+            "leaves": ["c2", "c3", "c4"],
+            "specs": [],
+            "bindings": [],
+            "prose": [],
+            "trail": [],
+            "done": [],
+        }
+        with tempfile.TemporaryDirectory() as td:
+            report_path = Path(td) / "computed.html"
+            cg.render(state, report_path)
+
+            page = self._browser.new_page(viewport={"width": 1440, "height": 900})
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(report_path.as_uri(), wait_until="load")
+            self.assertEqual(errors, [])
+
+            # Hovering computed node c4 lights its inputs (c2, c3) and their chips (s1, s2)
+            page.dispatch_event('a.mapnode[data-id="c4"]', "mouseenter")
+            lit = page.evaluate("""() => ({
+                c4Dim: document.querySelector('a.mapnode[data-id="c4"]').classList.contains('dim'),
+                c2Dim: document.querySelector('a.mapnode[data-id="c2"]').classList.contains('dim'),
+                c3Dim: document.querySelector('a.mapnode[data-id="c3"]').classList.contains('dim'),
+                s1Dim: document.querySelector('a.mapchip[data-id="s1"]').classList.contains('dim'),
+                s2Dim: document.querySelector('a.mapchip[data-id="s2"]').classList.contains('dim'),
+                mdVisible: !!document.getElementById('md-c4-c2') && !!document.getElementById('md-c4-c3'),
+            })""")
+            self.assertFalse(lit["c4Dim"])
+            self.assertFalse(lit["c2Dim"])
+            self.assertFalse(lit["c3Dim"])
+            self.assertFalse(lit["s1Dim"])
+            self.assertFalse(lit["s2Dim"])
+            self.assertTrue(lit["mdVisible"])
+            page.close()
+
 
 class TestGifExport(unittest.TestCase):
 

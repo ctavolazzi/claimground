@@ -2,8 +2,20 @@
 
 ## 0.0.10 (2026-12-25)
 
-Soundness, custody, cross-platform export, packaging, and tests:
+Computed claims, judgment telemetry, soundness, custody, cross-platform export, packaging, and tests:
 
+- Computed claim nodes (from `FIXES-0.0.2.md` #5): nodes with
+  `"kind": "computed"` and `derivation={inputs, formula, expr?, note?}`
+  ground mechanically from their input claims, evaluate optional pure
+  arithmetic/comparison `expr` safely via AST (`False` -> `BROKEN:
+  derivation false`), inherit input numerals and quotes in Layer 5
+  custody, render clickable derivation edges (`md-*`) and receipts across
+  HTML, SVG, Argdown, and animated replay (`COMPUTE` step), and reject
+  derivation cycles.
+- Judgment-count telemetry (from `FIXES-0.0.2.md` #7): first-class
+  optional `"judgments"` integer on trail events (validated in
+  `validate`), summarized by `judgment_stats()` (with inferred fallback),
+  displayed in the report stats strip and `verdict` CLI output.
 - Graph soundness: `validate` now checks `edges.acyclic` across `need` and
   `attack` edges and validates claim IDs on claim-scoped grades;
   `try_close` rejects need-edge cycles (`BROKEN: need cycle`) and refuses
@@ -28,8 +40,10 @@ Soundness, custody, cross-platform export, packaging, and tests:
   frame dwell when `ffmpeg` is absent.
 - Render and CLI hardening: cycle-safe `_tree_html`, `_tree_text`,
   `to_argdown`, and kill-path walks; empty-graph guards; unique SVG/replay
-  IDs for multiple ground edges sharing `(claim, source)`; non-zero exit
-  codes and structured JSON errors on CLI failures.
+  IDs for multiple ground edges sharing `(claim, source)`; fixed SVG hover
+  JS bug where `walk(id, par, s)` blocked `walk(id, kids, s)` from lighting
+  descendants; non-zero exit codes and structured JSON errors on CLI
+  failures.
 - Packaging and tests: added `pyproject.toml` (`claimground` console entry
   point, zero runtime dependencies) and `tests/` covering unit logic, all
   five check layers, shipped examples, Playwright browser interactions,

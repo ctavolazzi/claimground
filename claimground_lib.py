@@ -31,10 +31,13 @@ quoted strings must match a recorded quote). More layers than this would
 mean judging meaning, which stays human.
 
 State schema (all lists append-only; latest record wins):
-    nodes     [{id, text, aliases?}]             claims; nodes[0] is the root
+    nodes     [{id, text, aliases?, kind?, derivation?}]   claims; nodes[0] is root
               aliases: author-declared alternate phrasings the mapper may
               accept; they live in the graph so every accepted synonym is
               on the record
+              kind="computed" with derivation={inputs:[claim_id], formula, expr?, note?}:
+              a derived claim grounded by its inputs rather than one URL;
+              optional expr is evaluated safely via AST (False -> BROKEN)
     edges     [{kind: need|attack, src, dst}]
               [{kind: ground, claim, source, locator, quote?}]
     sources   [{id, ref, url?, bears_on}]
@@ -49,7 +52,7 @@ State schema (all lists append-only; latest record wins):
     specs     [{id, claims, register, label, target}]
     bindings  [{spec, address}]
     prose     [{address, kind: placeholder|fill, text}]
-    trail     [{event, ...}]
+    trail     [{event, judgments?, ...}]
     done      [spec_id]
     constraints {banned?: [extra strings], map_threshold?, word_tol?, voice?}
     meta      {slug?, date?, title?}
@@ -58,8 +61,10 @@ Grown from the throwaway prototype in prototype/ (its question: does the
 two-phase model feel right driven by hand). Stdlib only.
 """
 
+import ast
 import html
 import json
+import operator
 import os
 import re
 import sys
@@ -162,16 +167,135 @@ def latest_grade(state, sid, cid=None):
     return latest_grade_rec(state, sid, cid).get("grade")
 
 
+def is_computed(state, cid):
+    return node(state, cid).get("kind") == "computed"
+
+
+def computed_inputs(state, cid):
+    n = node(state, cid)
+    if n.get("kind") != "computed":
+        return []
+    deriv = n.get("derivation")
+    if not isinstance(deriv, dict):
+        return []
+    ins = deriv.get("inputs")
+    return list(ins) if isinstance(ins, list) else []
+
+
+_SAFE_BINOPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+}
+_SAFE_UNARYOPS = {
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
+_SAFE_CMPOPS = {
+    ast.Lt: operator.lt,
+    ast.LtE: operator.le,
+    ast.Gt: operator.gt,
+    ast.GtE: operator.ge,
+    ast.Eq: operator.eq,
+    ast.NotEq: operator.ne,
+}
+
+
+def eval_derivation(expr):
+    """Safely evaluate a pure numeric/comparison expression via AST.
+    Supports int/float literals, unary +/-, binary +-*/ // % **, and
+    comparisons (< <= > >= == !=). Raises ValueError on anything else."""
+    if not isinstance(expr, str) or not expr.strip():
+        raise ValueError("empty expression")
+    try:
+        tree = ast.parse(expr, mode="eval")
+    except SyntaxError as exc:
+        raise ValueError("syntax error: %s" % exc.msg) from None
+
+    def _ev(n):
+        if isinstance(n, ast.Expression):
+            return _ev(n.body)
+        if isinstance(n, ast.Constant):
+            if isinstance(n.value, (int, float)) and not isinstance(n.value, bool):
+                return n.value
+            raise ValueError("only numeric literals are allowed")
+        if isinstance(n, ast.UnaryOp) and type(n.op) in _SAFE_UNARYOPS:
+            return _SAFE_UNARYOPS[type(n.op)](_ev(n.operand))
+        if isinstance(n, ast.BinOp) and type(n.op) in _SAFE_BINOPS:
+            left = _ev(n.left)
+            right = _ev(n.right)
+            if isinstance(n.op, ast.Pow) and abs(right) > 100:
+                raise ValueError("exponent out of bounds")
+            try:
+                return _SAFE_BINOPS[type(n.op)](left, right)
+            except ZeroDivisionError:
+                raise ValueError("division by zero") from None
+        if isinstance(n, ast.Compare):
+            left = _ev(n.left)
+            for op, comp in zip(n.ops, n.comparators):
+                if type(op) not in _SAFE_CMPOPS:
+                    raise ValueError("unsupported comparison operator")
+                right = _ev(comp)
+                if not _SAFE_CMPOPS[type(op)](left, right):
+                    return False
+                left = right
+            return True
+        raise ValueError("unsupported expression element: %s" % type(n).__name__)
+
+    return _ev(tree)
+
+
+def computed_eval(state, cid):
+    """Return (has_expr, value, error) for a computed claim node."""
+    n = node(state, cid)
+    deriv = n.get("derivation") if isinstance(n.get("derivation"), dict) else {}
+    expr = deriv.get("expr")
+    if expr is None or (isinstance(expr, str) and not expr.strip()):
+        return False, None, None
+    try:
+        return True, eval_derivation(expr), None
+    except ValueError as exc:
+        return True, None, str(exc)
+
+
+def judgment_stats(state):
+    """Measure ACH judgment load per leaf. Uses explicit trail 'judgments'
+    counts when recorded, otherwise infers baseline judgments from grades,
+    holes, and work_across events."""
+    explicit = [t["judgments"] for t in state["trail"]
+                if isinstance(t.get("judgments"), int)
+                and not isinstance(t.get("judgments"), bool)]
+    leaves = [n["id"] for n in state["nodes"]
+              if not need_children(state, n["id"])]
+    if explicit:
+        total = sum(explicit)
+        src = "explicit"
+    else:
+        wa = sum(1 for t in state["trail"] if t.get("event") == "work_across")
+        comp = sum(1 for n in state["nodes"] if n.get("kind") == "computed")
+        total = len(state["grades"]) + len(state["holes"]) + wa + comp
+        src = "inferred"
+    per_leaf = round(total / len(leaves), 2) if leaves else 0.0
+    return {"total": total, "leaves": len(leaves), "per_leaf": per_leaf,
+            "source": src}
+
+
 def floating(state):
     holed = {h["claim"] for h in state["holes"]}
     return [n["id"] for n in state["nodes"]
             if not need_children(state, n["id"])
             and not ground_edges(state, n["id"])
+            and not computed_inputs(state, n["id"])
             and n["id"] not in holed]
 
 
 def _graph_cycles(state, kinds=("need",)):
     """Return any cycles across edges of the given kinds as lists of claim ids."""
+    nids = {n["id"] for n in state["nodes"]}
     color = {}  # 0/absent=unvisited, 1=visiting, 2=done
     stack = []
     cycles = []
@@ -182,6 +306,8 @@ def _graph_cycles(state, kinds=("need",)):
             out += need_children(state, cid)
         if "attack" in kinds:
             out += attackers_of(state, cid)
+        if "derive" in kinds:
+            out += [inp for inp in computed_inputs(state, cid) if inp in nids]
         return out
 
     def dfs(cid):
@@ -205,12 +331,13 @@ def _graph_cycles(state, kinds=("need",)):
 
 
 def _need_cycles(state):
-    return _graph_cycles(state, kinds=("need",))
+    return _graph_cycles(state, kinds=("need", "derive"))
 
 
 def need_chain(state):
     if not state["nodes"]:
         return []
+    nids = {n["id"] for n in state["nodes"]}
     seen, queue = [], [state["nodes"][0]["id"]]
     while queue:
         c = queue.pop(0)
@@ -218,6 +345,7 @@ def need_chain(state):
             continue
         seen.append(c)
         queue += need_children(state, c)
+        queue += [inp for inp in computed_inputs(state, c) if inp in nids]
     return seen
 
 
@@ -236,14 +364,31 @@ def _need_leaves(state, cid):
     return leaves
 
 
-def _live_grounded(state, cid):
+def _live_grounded(state, cid, _seen=None):
+    seen = set() if _seen is None else _seen
+    if cid in seen:
+        return False
+    if is_computed(state, cid):
+        inputs = computed_inputs(state, cid)
+        if not inputs:
+            return False
+        has_expr, val, err = computed_eval(state, cid)
+        if has_expr and (err is not None or val is False):
+            return False
+        nids = {n["id"] for n in state["nodes"]}
+        if any(inp not in nids for inp in inputs):
+            return False
+        return all(fully_grounded(state, inp, seen | {cid}) for inp in inputs)
     return any(latest_grade(state, e["source"], cid) == "LIVE"
                for e in ground_edges(state, cid))
 
 
-def fully_grounded(state, cid):
+def fully_grounded(state, cid, _seen=None):
+    seen = set() if _seen is None else _seen
+    if cid in seen:
+        return False
     leaves = _need_leaves(state, cid)
-    return bool(leaves) and all(_live_grounded(state, leaf) for leaf in leaves)
+    return bool(leaves) and all(_live_grounded(state, leaf, seen) for leaf in leaves)
 
 
 def _contradicted(state, cid):
@@ -259,7 +404,8 @@ def _contradicted(state, cid):
 
 
 def try_close(state):
-    """The 6-step rule (plus cycle and live-leaf guards). Pure read; appends nothing."""
+    """The 6-step rule (plus cycle, computed-derivation, and live-leaf guards).
+    Pure read; appends nothing."""
     if not state["nodes"]:
         return ("OPEN", [])
     fl = floating(state)
@@ -277,6 +423,13 @@ def try_close(state):
     for cid in chain:
         if _contradicted(state, cid):
             return ("BROKEN", cid, "source contradicts")
+    for cid in chain:
+        if is_computed(state, cid):
+            has_expr, val, err = computed_eval(state, cid)
+            if has_expr and err is not None:
+                return ("BROKEN", cid, "derivation error")
+            if has_expr and val is False:
+                return ("BROKEN", cid, "derivation false")
     for e in state["edges"]:
         if e["kind"] == "attack":
             target, attacker = e["src"], e["dst"]
@@ -508,18 +661,36 @@ def _norm_quote(q):
 
 def custody_checks(state, an, claim_ids):
     """Layer 5. Numbers in the prose must appear in the mapped claim's
-    text or one of its recorded source quotes; quoted strings in the
-    prose must substring-match a recorded source quote. Token overlap
-    alone would pass a drifted digit or an invented quotation."""
+    text, its recorded source quotes, or (for computed claims) its
+    derivation formula and input claims; quoted strings in the prose
+    must substring-match a recorded source quote."""
+    nids = {n["id"] for n in state["nodes"]}
     targets = {}
     all_quotes = []
-    for cid in claim_ids:
-        t = _numerals(node(state, cid)["text"])
+
+    def _collect(cid, seen):
+        if cid in seen or cid not in nids:
+            return set()
+        seen.add(cid)
+        n = node(state, cid)
+        t = _numerals(n["text"])
         for e in ground_edges(state, cid):
             if e.get("quote"):
                 t |= _numerals(e["quote"])
                 all_quotes.append(_norm_quote(e["quote"]))
-        targets[cid] = t
+        if is_computed(state, cid):
+            deriv = n.get("derivation") or {}
+            if isinstance(deriv.get("formula"), str):
+                t |= _numerals(deriv["formula"])
+            has_expr, val, err = computed_eval(state, cid)
+            if has_expr and err is None and isinstance(val, (int, float)) and not isinstance(val, bool):
+                t |= _numerals(str(val))
+            for inp in computed_inputs(state, cid):
+                t |= _collect(inp, seen)
+        return t
+
+    for cid in claim_ids:
+        targets[cid] = _collect(cid, set())
     num_bad, quote_bad = [], []
     for i, s in enumerate(an["sentences"]):
         nums = _numerals(s)
@@ -580,9 +751,33 @@ def validate(state):
         else:
             bad.append("edge kind %r invalid" % k)
     add("edges.wellformed", not bad, "; ".join(bad[:5]))
-    cycles = _graph_cycles(state, kinds=("need", "attack"))
+    cycles = _graph_cycles(state, kinds=("need", "attack", "derive"))
     add("edges.acyclic", not cycles,
         "; ".join("->".join(c) for c in cycles[:3]))
+    bad = []
+    for n in state["nodes"]:
+        if n.get("kind") != "computed":
+            continue
+        cid = n.get("id")
+        deriv = n.get("derivation")
+        if not isinstance(deriv, dict):
+            bad.append("computed claim %s missing derivation object" % cid)
+            continue
+        ins = deriv.get("inputs")
+        if not isinstance(ins, list) or not ins:
+            bad.append("computed claim %s needs non-empty inputs" % cid)
+        else:
+            for inp in ins:
+                if inp not in nids:
+                    bad.append("computed claim %s input %s unknown" % (cid, inp))
+                elif inp == cid:
+                    bad.append("computed claim %s references itself" % cid)
+        if not isinstance(deriv.get("formula"), str) or not deriv["formula"].strip():
+            bad.append("computed claim %s needs non-empty formula" % cid)
+        has_expr, _, err = computed_eval(state, cid)
+        if has_expr and err is not None:
+            bad.append("computed claim %s invalid expr: %s" % (cid, err))
+    add("computed.wellformed", not bad, "; ".join(bad[:5]))
     bad = []
     for g in state["grades"]:
         if g.get("source") not in sids:
@@ -594,6 +789,13 @@ def validate(state):
         elif g.get("claim") is not None and g.get("claim") not in nids:
             bad.append("grade on unknown claim %s" % g.get("claim"))
     add("grades.wellformed", not bad, "; ".join(bad[:5]))
+    bad = []
+    for t in state["trail"]:
+        if "judgments" in t:
+            j = t["judgments"]
+            if isinstance(j, bool) or not isinstance(j, int) or j < 0:
+                bad.append("trail %s invalid judgments=%r" % (t.get("event"), j))
+    add("trail.judgments", not bad, "; ".join(bad[:5]))
     add("linchpin.exists",
         all(c in nids for c in state["linchpin"]),
         state["linchpin"][-1] if state["linchpin"] else "none marked")
@@ -677,6 +879,7 @@ a.badge { text-decoration:none; }
 .badge.dead { color:var(--muted); }
 .badge.so, .badge.hole { color:var(--bad); border-color:var(--bad); }
 .badge.walled { color:var(--mid); border-color:var(--mid); }
+.badge.computed { color:var(--accent); border-color:var(--accent); }
 .receipts { margin-top:8px; padding-top:8px; border-top:1px dashed var(--line);
   font:11.5px/1.7 var(--mono); color:var(--muted); }
 .receipts b { color:var(--ink); font-weight:600; }
@@ -697,6 +900,7 @@ li:target > .claim-line { background:rgba(224,123,60,.14); }
 .lg { display:inline-block; width:18px; height:0;
   border-top:2px solid var(--line); }
 .lg.atk { border-top-style:dashed; border-top-color:var(--mid); }
+.lg.drv { border-top-style:dashed; border-top-color:var(--accent); }
 .lg.grd { border-top-style:dotted; border-top-color:var(--ok); }
 .lgbox { display:inline-block; width:11px; height:11px; border-radius:3px;
   background:var(--card); border:1.5px solid var(--ok); }
@@ -713,6 +917,8 @@ svg .nid { fill:var(--muted); font-weight:700; font-size:11px; }
 svg .e-need { fill:none; stroke:var(--line); stroke-width:1.5; }
 svg .e-attack { fill:none; stroke:var(--mid); stroke-width:1.8;
   stroke-dasharray:6 4; }
+svg .e-derive { fill:none; stroke:var(--accent); stroke-width:1.4;
+  stroke-dasharray:3 3; opacity:.8; }
 svg .e-ground { fill:none; stroke-width:1.2; stroke-dasharray:2 4;
   opacity:.6; }
 svg .g-live { stroke:var(--ok); }
@@ -832,8 +1038,11 @@ if (map) {
         if (g.dataset.to === id) walk(g.dataset.from, par, s);
       });
     } else {
-      walk(id, par, s);
-      walk(id, kids, s);
+      const up = new Set(), down = new Set();
+      walk(id, par, up);
+      walk(id, kids, down);
+      up.forEach(x => s.add(x));
+      down.forEach(x => s.add(x));
     }
     grounds.forEach(g => { if (s.has(g.dataset.from)) s.add(g.dataset.to); });
     return s;
@@ -861,7 +1070,7 @@ const rroot = document.getElementById('replayroot');
 if (typeof TIMELINE !== 'undefined' && map && rroot) {
   const T = TIMELINE;
   const rels = Array.from(map.querySelectorAll(
-    '[id^="mn-"],[id^="mc-"],[id^="me-"],[id^="mg-"]'));
+    '[id^="mn-"],[id^="mc-"],[id^="me-"],[id^="mg-"],[id^="md-"]'));
   const RSTRIP = ['live','walled','so','dead','n-live','n-hole','n-dead',
                   'e-dead','n-linch'];
   const capbar = document.getElementById('capbar');
@@ -976,6 +1185,25 @@ _BADGE_CLS = {"LIVE": "live", "DEAD": "dead", "SAYS_OTHERWISE": "so",
 def _grade_badges(state, cid):
     # each grounding badge links to its source row; quote rides as a tooltip
     out = []
+    if is_computed(state, cid):
+        n = node(state, cid)
+        deriv = n.get("derivation") or {}
+        inputs = computed_inputs(state, cid)
+        formula = deriv.get("formula", "")
+        has_expr, val, err = computed_eval(state, cid)
+        if has_expr and (err is not None or val is False):
+            cls = "so"
+            res_tag = " [ERR: %s]" % err if err is not None else " [FALSE]"
+        else:
+            cls = "live" if _live_grounded(state, cid) else "computed"
+            res_tag = (" [%s]" % val) if has_expr else ""
+        short_f = formula if len(formula) <= 52 else formula[:49] + "..."
+        tip = formula + ((" | expr: " + deriv["expr"]) if deriv.get("expr") else "")
+        out.append('<span class="badge %s" title="%s">COMPUTED: %s%s</span>'
+                   % (cls, _esc(tip), _esc(short_f), _esc(res_tag)))
+        for inp in inputs:
+            out.append('<a class="badge computed" href="#claim-%s">from %s</a>'
+                       % (_esc(inp), _esc(inp)))
     for e in ground_edges(state, cid):
         g = latest_grade(state, e["source"], cid) or "ungraded"
         cls = _BADGE_CLS.get(g, "dead")
@@ -1032,6 +1260,13 @@ def _tree_text(state, cid, indent=0, is_attack=False, _seen=None):
         marks.append("ATTACK")
     if cid == lp:
         marks.append("LINCHPIN")
+    if is_computed(state, cid):
+        deriv = node(state, cid).get("derivation") or {}
+        has_expr, val, err = computed_eval(state, cid)
+        ev = (" [ERR: %s]" % err if err is not None else " [%s]" % val) if has_expr else ""
+        marks.append("COMPUTED(%s): %s%s"
+                     % (", ".join(computed_inputs(state, cid)),
+                        deriv.get("formula", ""), ev))
     for e in ground_edges(state, cid):
         marks.append("%s @ %s: %s" % (e["source"], e["locator"],
                                       latest_grade(state, e["source"], cid) or "ungraded"))
@@ -1064,6 +1299,7 @@ def _svg_parts(state, links=True):
     hover layer can light a claim's full chain of custody."""
     if not state["nodes"]:
         return 0, 0, ""
+    nids = {n["id"] for n in state["nodes"]}
     root = state["nodes"][0]["id"]
     layer, order, queue = {root: 0}, [root], [root]
     kids_of = {}
@@ -1071,7 +1307,7 @@ def _svg_parts(state, links=True):
         c = queue.pop(0)
         kids = need_children(state, c) + attackers_of(state, c)
         kids_of[c] = kids
-        for k in kids:
+        for k in kids + [inp for inp in computed_inputs(state, c) if inp in nids]:
             if k not in layer:
                 layer[k] = layer[c] + 1
                 order.append(k)
@@ -1125,6 +1361,29 @@ def _svg_parts(state, links=True):
                             y2 - 22, x2, y2, cls,
                             "attack" if atk else "need", _esc(c), _esc(k),
                             _esc(c), rel, _esc(k)))
+    for c in order:
+        if not is_computed(state, c):
+            continue
+        deriv = node(state, c).get("derivation") or {}
+        formula = deriv.get("formula", "")
+        for inp in computed_inputs(state, c):
+            if inp not in pos:
+                continue
+            x1, y1 = pos[c][0] + NW / 2, pos[c][1] + NH
+            x2, y2 = pos[inp][0] + NW / 2, pos[inp][1]
+            if pos[c][1] == pos[inp][1]:
+                # Same row: arch cleanly below both boxes
+                mx = (x1 + x2) / 2.0
+                d = "M%.0f %.0f Q %.0f %.0f, %.0f %.0f" % (
+                    x1, y1, mx, y1 + 32, x2, pos[inp][1] + NH)
+            else:
+                d = "M%.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f" % (
+                    x1, y1, x1, y1 + 24, x2, y2 - 24, x2, y2)
+            tip = "%s computed from %s: %s" % (c, inp, formula)
+            parts.append('<path id="md-%s-%s" d="%s" class="e-derive" '
+                         'data-kind="derive" data-from="%s" data-to="%s">'
+                         '<title>%s</title></path>'
+                         % (_esc(c), _esc(inp), d, _esc(c), _esc(inp), _esc(tip)))
     gcounts = {}
     for e in state["edges"]:
         if e["kind"] != "ground":
@@ -1173,6 +1432,7 @@ def _svg_parts(state, links=True):
             l2 = l2[:20] + "..."
         tag = (" ATTACK" if c in attack_nodes else "") + \
               (" LINCHPIN" if c == lp else "") + \
+              (" COMPUTED" if is_computed(state, c) else "") + \
               (" HOLE" if c in holed else "") + \
               (" DEAD" if c in dead_path and c not in holed else "")
         if c in dead_path:
@@ -1213,15 +1473,18 @@ def _svg_map(state):
     width, height, body = _svg_parts(state, links=True)
     if not body:
         return ""
+    has_comp = any(n.get("kind") == "computed" for n in state["nodes"])
+    drv_leg = '<span><span class="lg drv"></span>computed from</span>' if has_comp else ""
     legend = ('<div class="map-legend">'
               '<span><span class="lg"></span>needs</span>'
               '<span><span class="lg atk"></span>attacks</span>'
+              '%s'
               '<span><span class="lg grd"></span>grounded in</span>'
               '<span><span class="lgbox root"></span>hypothesis</span>'
               '<span><span class="lgbox"></span>live-grounded</span>'
               '<span><span class="lgbox hole"></span>hole</span>'
               '<span>chips: sources (hover to light a chain, click to '
-              'walk it)</span></div>')
+              'walk it)</span></div>' % drv_leg)
     # natural pixel size, never scaled down: the column is 76ch but the
     # map breaks out full-bleed and scrolls instead of shrinking its type
     return ('<div class="mapwrap"><svg viewBox="0 0 %d %d" '
@@ -1246,6 +1509,8 @@ _MAP_LIGHT_CSS = """
  .e-need { fill:none; stroke:#b8a88a; stroke-width:1.5; }
  .e-attack { fill:none; stroke:#b45309; stroke-width:1.8;
    stroke-dasharray:6 4; }
+ .e-derive { fill:none; stroke:#c2410c; stroke-width:1.4;
+   stroke-dasharray:3 3; opacity:.85; }
  .e-dead { stroke:#bd2436; stroke-width:2.2; }
  .e-ground { fill:none; stroke-width:1.2; stroke-dasharray:2 4;
    opacity:.7; }
@@ -1355,6 +1620,21 @@ def _replay_steps(state):
         S("HOLE", "%s cannot be grounded, and that is declared, not "
           "papered over: %s" % (h["claim"], h["why"]),
           cls=[["mn-" + h["claim"], "n-hole"]], focus=["mn-" + h["claim"]])
+    for n in state["nodes"]:
+        if n.get("kind") != "computed":
+            continue
+        cid = n["id"]
+        deriv = n.get("derivation") or {}
+        inputs = computed_inputs(state, cid)
+        has_expr, val, err = computed_eval(state, cid)
+        ev = (" -> ERROR: %s" % err if err is not None
+              else " -> %s" % val) if has_expr else ""
+        cap = "%s derived from %s: %s%s" % (
+            cid, ", ".join(inputs), deriv.get("formula", ""), ev)
+        show = ["md-%s-%s" % (cid, inp) for inp in inputs]
+        cls = [["mn-" + cid, "n-live"]] if _live_grounded(state, cid) else []
+        S("COMPUTE", cap, show=show, cls=cls,
+          focus=["mn-" + cid] + ["mn-" + inp for inp in inputs])
     res = try_close(state)
     if res[0] == "CLOSED":
         S("CLOSE", "try_close walks the six-step rule: nothing floating, "
@@ -1659,19 +1939,27 @@ def to_argdown(state):
              "   match. Source receipts ride in {braces} metadata. */", ""]
 
     def meta(cid):
+        parts = []
         gs = ground_edges(state, cid)
-        if not gs:
-            return ""
-        rs = ", ".join('"%s @ %s [%s]"'
-                       % (e["source"], e["locator"],
-                          latest_grade(state, e["source"], cid) or "ungraded")
-                       for e in gs)
-        return " {sources: [%s]}" % rs
+        if gs:
+            rs = ", ".join('"%s @ %s [%s]"'
+                           % (e["source"], e["locator"],
+                              latest_grade(state, e["source"], cid) or "ungraded")
+                           for e in gs)
+            parts.append("sources: [%s]" % rs)
+        if is_computed(state, cid):
+            deriv = node(state, cid).get("derivation") or {}
+            ins = ", ".join('"%s"' % inp for inp in computed_inputs(state, cid))
+            parts.append("computed: %s, inputs: [%s]"
+                         % (json.dumps(deriv.get("formula", "")), ins))
+        return (" {%s}" % ", ".join(parts)) if parts else ""
 
     def tags(cid):
         t = ""
         if cid == lp:
             t += " #linchpin"
+        if is_computed(state, cid):
+            t += " #computed"
         if cid in holed:
             t += " #hole"
         if cid in state["leaves"]:
@@ -1722,12 +2010,15 @@ def render(state, out_path):
     lp = state["linchpin"][-1] if state["linchpin"] else None
     lp_status = ("held" if lp and _live_grounded(state, lp)
                  else "bare" if lp else "unset")
+    jstats = judgment_stats(state)
     stats = [("%d/%d" % (len(live_leaves), len(leaves_all)), "leaves live"),
              (str(len(state["holes"])), "holes"),
              (" ".join("%d %s" % (n, g) for g, n in sorted(gcounts.items())),
               "sources"),
              ("%d/%d" % (obj_answered, len(att_edges)), "objections answered"),
-             (lp_status, "linchpin")]
+             (lp_status, "linchpin"),
+             ("%d (%.1f/leaf)" % (jstats["total"], jstats["per_leaf"]),
+              "judgments")]
     stats_html = '<div class="stats">%s</div>' % "".join(
         "<div class='stat'><b>%s</b><span>%s</span></div>" % (_esc(v), _esc(l))
         for v, l in stats)
@@ -1745,6 +2036,21 @@ def render(state, out_path):
         # custody: every passage carries its receipts inline
         rec_html, rec_txt = [], []
         for cid in sp["claims"]:
+            if is_computed(state, cid):
+                deriv = node(state, cid).get("derivation") or {}
+                inputs = computed_inputs(state, cid)
+                in_links = ", ".join("<a href='#claim-%s'>%s</a>"
+                                     % (_esc(i), _esc(i)) for i in inputs)
+                has_expr, val, err = computed_eval(state, cid)
+                ev = (" [ERR: %s]" % err if err is not None
+                      else " [%s]" % val) if has_expr else ""
+                rec_html.append("<b><a href='#claim-%s'>%s</a></b> &larr; "
+                                "COMPUTED(%s): %s%s"
+                                % (_esc(cid), _esc(cid), in_links,
+                                   _esc(deriv.get("formula", "")), _esc(ev)))
+                rec_txt.append("  %s <- COMPUTED(%s): %s%s"
+                               % (cid, ", ".join(inputs),
+                                  deriv.get("formula", ""), ev))
             for e in ground_edges(state, cid):
                 grec = latest_grade_rec(state, e["source"], cid)
                 stampd = (" " + grec["date"]) if grec.get("date") else ""
@@ -1860,6 +2166,14 @@ def render(state, out_path):
         for h in state["holes"]:
             if h["claim"] == cid:
                 detail.append("declared hole: %s" % h["why"])
+        if is_computed(state, cid):
+            deriv = node(state, cid).get("derivation") or {}
+            has_expr, val, err = computed_eval(state, cid)
+            ev = (" -> error: %s" % err if err is not None
+                  else " -> %s" % val) if has_expr else ""
+            detail.append("computed from %s: %s%s"
+                          % (", ".join(computed_inputs(state, cid)),
+                             deriv.get("formula", ""), ev))
         ledger_html = ('<div class="ledger"><strong>Dead claim:</strong> '
                        '<a class="cid" href="#claim-%s">%s</a> %s'
                        '<br><strong>Cause:</strong> %s'
@@ -2092,7 +2406,7 @@ def main(argv):
               "accepted": ok and "--accept" in rest})
         return 0 if ok else 1
     elif cmd == "verdict":
-        _out({"verdict": verdict(state)})
+        _out({"verdict": verdict(state), "judgments": judgment_stats(state)})
     elif cmd == "render":
         if not rest:
             _out({"error": "usage: render state.json <out.html>"})

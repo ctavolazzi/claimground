@@ -28,6 +28,15 @@ No speculative features.
    arithmetic from grounded inputs only) is honest but second-class. A
    `computed` node kind whose "source" is a formula over named claim ids
    would make the derivation itself walk-backable.
+
+   SHIPPED in 0.0.10: nodes with `"kind": "computed"` and
+   `"derivation": {"inputs": [...], "formula": "...", "expr": "..."}`
+   ground mechanically from their input claims, evaluate optional pure
+   arithmetic/comparison expressions via safe AST (`False` -> `BROKEN:
+   derivation false`), inherit input numerals/quotes into Layer 5 custody,
+   render clickable derivation edges and receipts across HTML, SVG,
+   Argdown, and animated replay, and validate against derivation cycles.
+
 6. **Argdown export.** Design-session candidate, cheap: one serialization
    function buys the maintained VS Code argument-map rendering. Document
    the lossy nuance: Argdown's `+` means support, ours means
@@ -35,6 +44,11 @@ No speculative features.
 7. **Judgment-count telemetry.** This run counted judgments manually
    (2 to 4 per leaf) via a trail note. Worth a first-class trail field so
    the ACH judgment-overload failure mode is measured, not remembered.
+
+   SHIPPED in 0.0.10: optional non-negative integer `"judgments"` field on
+   trail events (validated in `validate`), summed by `judgment_stats()`
+   with automatic inferred fallback, surfaced in the report stats strip
+   and `verdict` CLI output.
 8. **Cache rawness.** Raw HTML is cached via curl, and every load-bearing
    quote was verified present in the cached bytes this run. But JS-heavy
    pages may not contain their rendered text server-side; a headless-DOM
