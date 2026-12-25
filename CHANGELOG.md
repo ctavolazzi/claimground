@@ -1,5 +1,81 @@
 # Changelog
 
+## 0.0.10 (2026-12-25)
+
+Computed claims, judgment telemetry, soundness, custody, cross-platform export, packaging, and tests:
+
+- Computed claim nodes (from `FIXES-0.0.2.md` #5): nodes with
+  `"kind": "computed"` and `derivation={inputs, formula, expr?, note?}`
+  ground mechanically from their input claims, evaluate optional pure
+  arithmetic/comparison `expr` safely via AST (`False` -> `BROKEN:
+  derivation false`), inherit input numerals and quotes in Layer 5
+  custody, render clickable derivation edges (`md-*`) and receipts across
+  HTML, SVG, Argdown, and animated replay (`COMPUTE` step), and reject
+  derivation cycles.
+- Judgment-count telemetry (from `FIXES-0.0.2.md` #7): first-class
+  optional `"judgments"` integer on trail events (validated in
+  `validate`), summarized by `judgment_stats()` (with inferred fallback),
+  displayed in the report stats strip and `verdict` CLI output.
+- Graph soundness: `validate` now checks `edges.acyclic` across `need` and
+  `attack` edges and validates claim IDs on claim-scoped grades;
+  `try_close` rejects need-edge cycles (`BROKEN: need cycle`) and refuses
+  to close when any non-linchpin need-chain leaf has only `WALLED`,
+  `DEAD`, or ungraded grounding (`OPEN` instead of falsely `CLOSED`).
+- Per-claim grading: `latest_grade` and `latest_grade_rec` accept an
+  optional claim ID so dual-testimony sources keep independent grades per
+  claim (a global `LIVE` never silently erases a claim-specific
+  `SAYS_OTHERWISE`, while explicit claim re-grades or source-wide
+  `DEAD`/`WALLED` supersede it); the Sources table annotates attachments
+  whose per-claim grade differs from the source-wide grade.
+- Layer 3 & 5 fixes: `_claim_overlap` scores the base claim undiluted,
+  substantive alternate-phrasing aliases independently, and unioned short
+  synonyms without double-counting; `_numerals` strips `[src:...]`
+  pointers while preserving numeral drift detection on model/version
+  numbers (`v18` -> `v19`); `custody_checks` / `_is_checkable` cover
+  typographic double quotes.
+- Cross-platform GIF export: `export_gif` reuses a single Playwright
+  browser session when available (falling back to cross-platform
+  Chrome/Chromium CLI), cleans up temp dirs in `finally`, and falls back
+  to Pillow with a shared 128-color palette and variable caption-length
+  frame dwell when `ffmpeg` is absent.
+- Render and CLI hardening: cycle-safe `_tree_html`, `_tree_text`,
+  `to_argdown`, and kill-path walks; empty-graph guards; unique SVG/replay
+  IDs for multiple ground edges sharing `(claim, source)`; fixed SVG hover
+  JS bug where `walk(id, par, s)` blocked `walk(id, kids, s)` from lighting
+  descendants; non-zero exit codes and structured JSON errors on CLI
+  failures.
+- Mechanical source caching & quote-in-bytes verification (from
+  `FIXES-0.0.2.md` #8): `fetch` archives every source URL into `cache/`
+  with SHA-256 hashes (`cache/index.json`), automatic `WALLED` detection
+  for 401/403/429/451 and bot-block pages, and Playwright headless-DOM
+  text fallback (`*.dom.txt`) for JS-rendered shells; `verify` checks
+  every recorded `ground` and `SAYS_OTHERWISE` quote against cached HTML
+  and DOM bytes (`EXACT`, `SEGMENTED`, or `DRIFTED` with non-zero exit);
+  `render` auto-surfaces SHA-256 and `bytes verified` / `quote drift`
+  receipts in the Sources table.
+- Glanceable mobile-first UI & directional SVG diagrams: unified top
+  Verdict + Hypothesis hero (eliminating duplicate titles and 6-box
+  above-the-fold stat clutter), vertical directional proof flow with
+  crisp inline SVG icons, high-contrast semantic colors (blue claim,
+  emerald verified, crimson broken, amber counter/walled, violet math),
+  real SVG arrowheads (pointing into computed nodes and along kill
+  paths), non-crossing computed/counter tiers, tap-to-expand receipts and
+  audit drawers, and 540px `--mobile` portrait replay/GIF exports.
+- Treasure Tavern theme (`--theme tavern` or `meta.theme: "tavern"`):
+  90/10 chiaroscuro palette (deep night indigo surfaces, electric cyan
+  verified glow, amber lantern focus/counters, crimson broken seals,
+  Scint violet math) supported across `render`, `map`, `replay`, and
+  `gif`.
+- Phase 2 numeric & computed prose fixes: `words()` counts decimal,
+  comma-grouped, and unit-suffixed numbers (`8,760`, `18.17`, `$5.09`,
+  `3.2W`) as one word each, and `plan_passages()` accounts for
+  `computed_inputs` and claim length when sizing computed passage bands.
+- Packaging and tests: added `pyproject.toml` (`claimground` console entry
+  point, zero runtime dependencies) and `tests/` covering unit logic, all
+  five check layers, source fetch/verify, shipped examples, Playwright
+  desktop & 390px mobile browser interactions, and desktop/mobile GIF
+  export.
+
 ## 0.0.3 (2026-08-04)
 
 Report usability, all in service of the custody walk:

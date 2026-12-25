@@ -28,6 +28,15 @@ No speculative features.
    arithmetic from grounded inputs only) is honest but second-class. A
    `computed` node kind whose "source" is a formula over named claim ids
    would make the derivation itself walk-backable.
+
+   SHIPPED in 0.0.10: nodes with `"kind": "computed"` and
+   `"derivation": {"inputs": [...], "formula": "...", "expr": "..."}`
+   ground mechanically from their input claims, evaluate optional pure
+   arithmetic/comparison expressions via safe AST (`False` -> `BROKEN:
+   derivation false`), inherit input numerals/quotes into Layer 5 custody,
+   render clickable derivation edges and receipts across HTML, SVG,
+   Argdown, and animated replay, and validate against derivation cycles.
+
 6. **Argdown export.** Design-session candidate, cheap: one serialization
    function buys the maintained VS Code argument-map rendering. Document
    the lossy nuance: Argdown's `+` means support, ours means
@@ -35,11 +44,25 @@ No speculative features.
 7. **Judgment-count telemetry.** This run counted judgments manually
    (2 to 4 per leaf) via a trail note. Worth a first-class trail field so
    the ACH judgment-overload failure mode is measured, not remembered.
+
+   SHIPPED in 0.0.10: optional non-negative integer `"judgments"` field on
+   trail events (validated in `validate`), summed by `judgment_stats()`
+   with automatic inferred fallback, surfaced in the report stats strip
+   and `verdict` CLI output.
 8. **Cache rawness.** Raw HTML is cached via curl, and every load-bearing
    quote was verified present in the cached bytes this run. But JS-heavy
    pages may not contain their rendered text server-side; a headless-DOM
    dump fallback would close that gap. WebFetch reading digests are not
    themselves archived.
+
+   SHIPPED in 0.0.10: `fetch` archives every source URL into `cache/` with
+   SHA-256 receipts (`cache/index.json`), automatic HTTP 401/403/429/451
+   and bot-block `WALLED` detection, and automatic Playwright headless-DOM
+   text fallback (`*.dom.txt`) for JS-heavy shells (`--dom` forces it);
+   `verify` mechanically verifies every recorded `ground` and
+   `SAYS_OTHERWISE` quote against the cached HTML + DOM bytes (catching
+   quote drift with non-zero exit), and `render` surfaces SHA-256 and
+   `bytes verified` / `quote drift` receipts in the Sources table.
 9. **Map threshold on real prose: now measured** (robot-cost-gap run,
    2026-08-04). A deliberate natural-prose probe of p1 had ALL FOUR
    sentences rejected at threshold 0.6 despite carrying every sourced

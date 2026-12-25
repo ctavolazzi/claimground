@@ -50,6 +50,12 @@ Use WebSearch and WebFetch to find REAL sources. Discipline:
 - Cannot ground a leaf? Either decompose it smaller or declare a hole with
   an honest why. NEVER fabricate a source, a locator, or a quote. A hole
   is the honest move and the engine prices it correctly.
+- Derived arithmetic over grounded leaves? Use a `"kind": "computed"` node
+  with `"derivation": {"inputs": ["c2", "c3"], "formula": "...", "expr": "..."}`
+  instead of a workaround hole. Optional `expr` is evaluated safely via AST;
+  `False` refutes the claim mechanically in Phase 1.
+- Log optional `"judgments": N` counts on trail events so the report tracks
+  ACH judgment load per leaf.
 
 **3. Close.** `python3 ~/Code/claimground/claimground_lib.py close state.json --record`.
 BROKEN means REFUTED and the run ends here, before any prose: render the
@@ -90,11 +96,14 @@ flip the verdict, and the run path. Keep it short; the page carries detail.
 
 ```
 LIB=~/Code/claimground/claimground_lib.py
-python3 $LIB validate state.json          # sanity-check the hand-built graph
-python3 $LIB close    state.json --record # CLOSED | OPEN(floating) | BROKEN -> REFUTED
-python3 $LIB plan     state.json --apply  # cut + bind passages (needs CLOSED)
+python3 $LIB validate state.json                     # sanity-check the hand-built graph
+python3 $LIB fetch    state.json [--dom]             # archive sources + SHA-256 + optional DOM fallback
+python3 $LIB verify   state.json [--strict]          # mechanically check quotes against cached bytes
+python3 $LIB close    state.json --record            # CLOSED | OPEN(floating) | BROKEN -> REFUTED
+python3 $LIB plan     state.json --apply             # cut + bind passages (needs CLOSED)
 python3 $LIB fill     state.json p1 prose.txt
 python3 $LIB check    state.json p1 --accept
 python3 $LIB verdict  state.json
-python3 $LIB render   state.json report.html
+python3 $LIB render   state.json report.html         # auto-embeds cache verification badges if cache/ exists
+python3 $LIB gif      state.json replay.gif --mobile # mobile-readable portrait beat-paced GIF
 ```
