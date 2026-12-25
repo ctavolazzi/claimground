@@ -1,209 +1,436 @@
-<!-- claimground replay v0.0.9 -->
+<!-- claimground replay v0.0.10 -->
 <!doctype html><html lang='en'><head><meta charset='utf-8'>
 <meta name='viewport' content='width=device-width,initial-scale=1'>
 <title>claimground replay: No commercially available autonomous seeder can plant a quar</title>
 <style>
-:root { --ink:#26211c; --paper:#faf8f3; --card:#ffffff; --line:#d8cdb8;
-  --muted:#7a6b5d; --accent:#e07b3c; --ok:#0d9488; --bad:#c2410c;
-  --mid:#d97706; --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,monospace; }
+:root {
+  --ink:#1f1b16; --ink2:#463e35; --paper:#f6f3ec; --card:#fffdf9;
+  --surface:#efeae0; --line:#dfd7c7; --muted:#786c5e;
+  --accent:#c85a1e; --accent-soft:rgba(200,90,30,.10);
+  --ok:#0f766e; --ok-soft:rgba(15,118,110,.10);
+  --bad:#b91c1c; --bad-soft:rgba(185,28,28,.09);
+  --mid:#b45309; --mid-soft:rgba(180,83,9,.10);
+  --drv:#4338ca; --drv-soft:rgba(67,56,202,.10);
+  --shadow:0 1px 2px rgba(31,27,22,.05), 0 6px 18px rgba(31,27,22,.04);
+  --sans:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
 @media (prefers-color-scheme: dark) {
-  :root { --ink:#e8e2d6; --paper:#191613; --card:#211d19; --line:#3c352c;
-    --muted:#a2937f; } }
+  :root {
+    --ink:#ede7dc; --ink2:#c7bfb1; --paper:#141210; --card:#1d1a16;
+    --surface:#25211c; --line:#342e26; --muted:#9a8e7d;
+    --accent:#ea7b3c; --accent-soft:rgba(234,123,60,.16);
+    --ok:#2dd4bf; --ok-soft:rgba(45,212,191,.14);
+    --bad:#f87171; --bad-soft:rgba(248,113,113,.15);
+    --mid:#fbbf24; --mid-soft:rgba(251,191,36,.14);
+    --drv:#818cf8; --drv-soft:rgba(129,140,248,.16);
+    --shadow:0 1px 3px rgba(0,0,0,.35), 0 8px 24px rgba(0,0,0,.25);
+  }
+}
 * { box-sizing:border-box; }
 html { scroll-behavior:smooth; }
 body { margin:0; background:var(--paper); color:var(--ink);
-  font:16px/1.65 system-ui,-apple-system,Segoe UI,sans-serif; }
+  font:15.5px/1.68 var(--sans); -webkit-font-smoothing:antialiased; }
 header.top { position:sticky; top:0; display:flex; align-items:center;
-  flex-wrap:wrap; gap:8px 12px; padding:10px 20px; background:var(--paper);
-  border-bottom:2px solid var(--line); z-index:5; }
-.brand { font-family:var(--mono); font-weight:700; letter-spacing:.12em;
-  font-size:13px; }
-nav.toc { display:flex; gap:12px; flex-wrap:wrap; font:600 11px var(--mono); }
+  flex-wrap:wrap; gap:8px 14px; padding:11px 24px;
+  background:color-mix(in srgb, var(--paper) 92%, transparent);
+  backdrop-filter:blur(10px); border-bottom:1px solid var(--line); z-index:10; }
+.brand { font-family:var(--mono); font-weight:800; letter-spacing:.14em;
+  font-size:12.5px; color:var(--ink); flex-shrink:0; }
+nav.toc { display:flex; gap:14px; flex-wrap:wrap; font:600 11px var(--mono); }
 nav.toc a { color:var(--muted); text-decoration:none;
-  text-transform:uppercase; letter-spacing:.06em; }
+  text-transform:uppercase; letter-spacing:.07em; padding:2px 0; }
 nav.toc a:hover { color:var(--accent); }
-.chip { font-family:var(--mono); font-size:12px; font-weight:700;
-  padding:3px 10px; border-radius:999px; color:#fff; }
+.chip { font-family:var(--mono); font-size:11.5px; font-weight:700;
+  padding:3px 11px; border-radius:999px; color:#fff; letter-spacing:.02em; }
 .chip.SUPPORTED { background:var(--ok); }
 .chip.REFUTED { background:var(--bad); }
 .chip.UNDECIDED { background:var(--mid); }
-#copybtn { margin-left:auto; font:600 13px system-ui; padding:6px 14px;
-  border:2px solid var(--ink); background:var(--card); color:var(--ink);
-  border-radius:6px; cursor:pointer; }
+#copybtn { margin-left:auto; font:600 12.5px var(--sans); padding:6px 14px;
+  border:1.5px solid var(--line); background:var(--card); color:var(--ink);
+  border-radius:8px; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,.04);
+  transition:border-color .15s, color .15s; flex-shrink:0; }
 #copybtn:hover { border-color:var(--accent); color:var(--accent); }
-main { max-width:76ch; margin:0 auto; padding:28px 20px 80px; }
-h1 { font-size:26px; line-height:1.3; margin:8px 0 4px; }
-h2 { font-size:15px; letter-spacing:.1em; text-transform:uppercase;
-  color:var(--muted); border-bottom:1px solid var(--line);
-  padding-bottom:4px; margin:36px 0 14px; }
-h3 { font-size:14px; font-family:var(--mono); margin:18px 0 6px; }
-.meta { color:var(--muted); font-size:13px; font-family:var(--mono); }
-.stats { display:flex; flex-wrap:wrap; gap:10px; margin:16px 0 0; }
+main { max-width:78ch; margin:0 auto; padding:34px 22px 88px; }
+h1 { font-size:29px; line-height:1.22; letter-spacing:-.02em;
+  margin:8px 0 8px; font-weight:750; }
+h2 { font-size:12px; font-family:var(--mono); font-weight:700;
+  letter-spacing:.12em; text-transform:uppercase; color:var(--muted);
+  border-bottom:1px solid var(--line); padding-bottom:6px; margin:38px 0 16px; }
+#sec-verdict h2 { margin-top:20px; }
+h3 { font-size:12.5px; font-family:var(--mono); color:var(--muted);
+  letter-spacing:.04em; margin:0 0 8px; }
+.meta { color:var(--muted); font-size:12.5px; font-family:var(--mono);
+  margin:4px 0; }
+.stats { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr));
+  gap:10px; margin:16px 0 0; }
 .stat { background:var(--card); border:1px solid var(--line);
-  border-radius:6px; padding:6px 12px; min-width:88px; }
-.stat b { display:block; font:700 15px var(--mono); }
-.stat span { font:10.5px var(--mono); color:var(--muted);
-  text-transform:uppercase; letter-spacing:.05em; }
-.verdict-line { font-size:18px; font-weight:600; }
+  border-radius:10px; padding:10px 14px; box-shadow:var(--shadow); }
+.stat b { display:block; font:700 14px var(--mono); color:var(--ink); }
+.stat span { display:block; margin-top:2px; font:600 10px var(--mono);
+  color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+.verdict-card { background:var(--card); border:1px solid var(--line);
+  border-left:5px solid var(--mid); border-radius:10px; padding:16px 20px;
+  box-shadow:var(--shadow); }
+.verdict-card.SUPPORTED { border-left-color:var(--ok);
+  background:linear-gradient(90deg, var(--ok-soft), var(--card) 38%); }
+.verdict-card.REFUTED { border-left-color:var(--bad);
+  background:linear-gradient(90deg, var(--bad-soft), var(--card) 38%); }
+.verdict-card.UNDECIDED { border-left-color:var(--mid);
+  background:linear-gradient(90deg, var(--mid-soft), var(--card) 38%); }
+.verdict-line { font:700 19px/1.3 var(--mono); margin:0 0 6px;
+  overflow-wrap:anywhere; }
+.verdict-card p { margin:6px 0; color:var(--ink2); }
+.verdict-card .rwatch-link { display:inline-flex; align-items:center; gap:6px;
+  margin-top:8px; font:600 12px var(--mono); text-decoration:none;
+  color:var(--accent); padding:5px 11px; border-radius:6px;
+  background:var(--accent-soft); }
+.verdict-card .rwatch-link:hover { filter:brightness(.94); }
 article.passage { position:relative; background:var(--card);
-  border:1px solid var(--line);
-  border-left:4px solid var(--accent); border-radius:6px;
-  padding:4px 16px 10px; margin:12px 0; }
-.pcopy { position:absolute; top:10px; right:12px; font:600 11px var(--mono);
-  padding:3px 9px; border:1px solid var(--line); background:var(--paper);
-  color:var(--muted); border-radius:5px; cursor:pointer; }
+  border:1px solid var(--line); border-left:4px solid var(--accent);
+  border-radius:10px; padding:14px 18px 14px; margin:14px 0;
+  box-shadow:var(--shadow); }
+article.passage p { margin:8px 0; color:var(--ink); }
+.pcopy { position:absolute; top:12px; right:14px; font:600 11px var(--mono);
+  padding:3px 10px; border:1px solid var(--line); background:var(--paper);
+  color:var(--muted); border-radius:6px; cursor:pointer; }
 .pcopy:hover { color:var(--accent); border-color:var(--accent); }
 article.passage.objection { border-left-color:var(--mid); }
 article.passage.linchpin { border-left-color:var(--ok); }
 ul.tree { list-style:none; padding-left:0; }
-ul.tree ul { list-style:none; padding-left:22px;
-  border-left:1px solid var(--line); margin:4px 0 4px 6px; }
-ul.tree li { margin:9px 0; }
-.claim-line { border-radius:4px; }
-.badge-row { display:flex; flex-wrap:wrap; gap:4px; margin:4px 0 0 2px; }
-.cid { font-family:var(--mono); font-size:12px; color:var(--muted); }
-.badge { font-family:var(--mono); font-size:11px; padding:1px 7px;
-  border-radius:4px; border:1px solid var(--line);
-  white-space:nowrap; }
+ul.tree ul { list-style:none; padding-left:20px;
+  border-left:1.5px solid var(--line); margin:6px 0 6px 8px; }
+ul.tree li { margin:10px 0; }
+.claim-line { border-radius:6px; padding:3px 6px; line-height:1.5; }
+.st-ico { display:inline-block; font-family:var(--mono); font-weight:800;
+  font-size:12px; margin-right:5px; width:14px; text-align:center; }
+.st-live { color:var(--ok); }
+.st-bad { color:var(--bad); }
+.st-drv { color:var(--drv); }
+.st-mid { color:var(--mid); }
+.st-open { color:var(--muted); }
+.badge-row { display:flex; flex-wrap:wrap; gap:5px; margin:5px 0 0 4px; }
+.cid { font-family:var(--mono); font-size:11.5px; font-weight:700;
+  color:var(--muted); margin-right:4px; }
+.badge { display:inline-block; font-family:var(--mono); font-size:10.5px;
+  font-weight:600; padding:2px 8px; border-radius:5px;
+  border:1px solid var(--line); background:var(--card);
+  white-space:normal; overflow-wrap:anywhere; max-width:100%; line-height:1.35; }
 a.badge { text-decoration:none; }
+a.badge:hover { filter:brightness(.95); }
 .badge-row .badge { margin-left:0; }
-.badge.live { color:var(--ok); border-color:var(--ok); }
-.badge.dead { color:var(--muted); }
-.badge.so, .badge.hole { color:var(--bad); border-color:var(--bad); }
-.badge.walled { color:var(--mid); border-color:var(--mid); }
-.receipts { margin-top:8px; padding-top:8px; border-top:1px dashed var(--line);
-  font:11.5px/1.7 var(--mono); color:var(--muted); }
+.badge.live { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 45%, transparent);
+  background:var(--ok-soft); }
+.badge.dead { color:var(--muted); background:var(--surface); }
+.badge.so, .badge.hole { color:var(--bad);
+  border-color:color-mix(in srgb, var(--bad) 45%, transparent);
+  background:var(--bad-soft); }
+.badge.walled { color:var(--mid);
+  border-color:color-mix(in srgb, var(--mid) 45%, transparent);
+  background:var(--mid-soft); }
+.badge.computed { color:var(--drv);
+  border-color:color-mix(in srgb, var(--drv) 45%, transparent);
+  background:var(--drv-soft); }
+.receipts { margin-top:10px; padding-top:9px; border-top:1px dashed var(--line);
+  font:11.5px/1.75 var(--mono); color:var(--muted); overflow-wrap:anywhere; }
 .receipts b { color:var(--ink); font-weight:600; }
 .receipts a { color:inherit; text-decoration:none;
   border-bottom:1px dotted var(--muted); }
 .receipts a:hover { color:var(--accent); border-color:var(--accent); }
-.gdate { font:11px var(--mono); color:var(--muted); display:block; }
-tr:target td { background:rgba(224,123,60,.14); }
-li:target > .claim-line { background:rgba(224,123,60,.14); }
-:target { scroll-margin-top:80px; }
-.mapwrap { overflow-x:auto; margin:8px 0 4px; position:relative;
-  left:50%; transform:translateX(-50%); width:min(96vw, 1500px); }
+.gdate { font:11px var(--mono); color:var(--muted); display:block; margin-top:2px; }
+tr:target td { background:var(--accent-soft); }
+li:target > .claim-line { background:var(--accent-soft); }
+:target { scroll-margin-top:68px; }
+.map-hint { display:none; font:600 11px var(--mono); color:var(--muted);
+  margin:2px 0 6px; }
+.mapwrap { overflow-x:auto; -webkit-overflow-scrolling:touch;
+  margin:12px 0 8px; position:relative; left:50%; transform:translateX(-50%);
+  width:min(96vw, 1220px); background:var(--card); border:1px solid var(--line);
+  border-radius:14px; padding:14px 10px 10px; box-shadow:var(--shadow); }
 .mapwrap svg { display:block; margin:0 auto; height:auto;
-  font-family:var(--mono); }
-.map-legend { display:flex; flex-wrap:wrap; gap:14px; margin:2px 0 18px;
+  font-family:var(--sans); }
+.map-legend { display:flex; flex-wrap:wrap; gap:8px 14px; margin:8px 0 22px;
+  padding:8px 12px; background:var(--surface); border-radius:8px;
   font:11px var(--mono); color:var(--muted); }
-.map-legend span { display:inline-flex; align-items:center; gap:5px; }
+.map-legend span { display:inline-flex; align-items:center; gap:6px; }
 .lg { display:inline-block; width:18px; height:0;
-  border-top:2px solid var(--line); }
+  border-top:2px solid var(--muted); }
 .lg.atk { border-top-style:dashed; border-top-color:var(--mid); }
+.lg.drv { border-top-style:dashed; border-top-color:var(--drv); }
 .lg.grd { border-top-style:dotted; border-top-color:var(--ok); }
 .lgbox { display:inline-block; width:11px; height:11px; border-radius:3px;
-  background:var(--card); border:1.5px solid var(--ok); }
+  background:var(--card); border:2px solid var(--ok); }
 .lgbox.hole { border-color:var(--bad); border-style:dashed; }
 .lgbox.root { border-color:var(--accent); }
-svg .node rect { fill:var(--card); stroke:var(--line); stroke-width:1.3; }
-svg .n-live rect { stroke:var(--ok); }
-svg .n-hole rect { stroke:var(--bad); stroke-dasharray:5 3; }
-svg .n-attack rect { stroke:var(--mid); }
-svg .n-linch rect { stroke-width:2.6; }
-svg .n-root rect { stroke:var(--accent); stroke-width:2; }
-svg text { fill:var(--ink); font-size:12.5px; }
-svg .nid { fill:var(--muted); font-weight:700; font-size:11px; }
-svg .e-need { fill:none; stroke:var(--line); stroke-width:1.5; }
-svg .e-attack { fill:none; stroke:var(--mid); stroke-width:1.8;
-  stroke-dasharray:6 4; }
+svg .card-bg { fill:var(--card); stroke:var(--line); stroke-width:1.1; }
+svg .card-bar { fill:var(--line); }
+svg .card-div { stroke:var(--line); stroke-width:1; opacity:.75; }
+svg .card-rcpt { transition:opacity .35s ease; }
+svg .card-rcpt-tx { font-family:var(--mono); font-size:10px; font-weight:650;
+  fill:var(--muted); }
+svg .card-rcpt-tx.rf-ok { fill:var(--ok); }
+svg .card-rcpt-tx.rf-bad { fill:var(--bad); font-weight:750; }
+svg .card-rcpt-tx.rf-drv { fill:var(--drv); }
+svg .card-rcpt-tx.rf-mid { fill:var(--mid); }
+svg .n-live .card-bg { stroke:color-mix(in srgb, var(--ok) 45%, var(--line)); }
+svg .n-live .card-bar { fill:var(--ok); }
+svg .n-root .card-bg { stroke:var(--accent); stroke-width:1.6;
+  fill:color-mix(in srgb, var(--accent) 5%, var(--card)); }
+svg .n-root .card-bar { fill:var(--accent); }
+svg .n-attack .card-bg { stroke:color-mix(in srgb, var(--mid) 55%, var(--line));
+  fill:color-mix(in srgb, var(--mid) 4%, var(--card)); }
+svg .n-attack .card-bar { fill:var(--mid); }
+svg .n-computed .card-bg { stroke:color-mix(in srgb, var(--drv) 50%, var(--line));
+  fill:color-mix(in srgb, var(--drv) 4%, var(--card)); }
+svg .n-computed .card-bar { fill:var(--drv); }
+svg .n-linch .card-bg { stroke-width:2; }
+svg .n-hole .card-bg { stroke:var(--bad); stroke-dasharray:5 3;
+  fill:color-mix(in srgb, var(--bad) 5%, var(--card)); }
+svg .n-hole .card-bar { fill:var(--bad); }
+svg .n-dead .card-bg { stroke:var(--bad); stroke-width:2.4;
+  fill:color-mix(in srgb, var(--bad) 8%, var(--card)); }
+svg .n-dead .card-bar { fill:var(--bad); }
+svg .ctext { fill:var(--ink); font-family:var(--sans); font-size:11.8px;
+  font-weight:450; }
+svg .n-root .ctext { font-weight:600; }
+svg .nid { fill:var(--muted); font-family:var(--mono); font-weight:700;
+  font-size:11px; }
+svg .pill-bg { fill:var(--surface); }
+svg .pill-tx { font-family:var(--mono); font-size:8.5px; font-weight:700;
+  letter-spacing:.04em; fill:var(--muted); }
+svg .pill-linch .pill-bg { fill:var(--ok-soft); }
+svg .pill-linch .pill-tx { fill:var(--ok); }
+svg .pill-attack .pill-bg { fill:var(--mid-soft); }
+svg .pill-attack .pill-tx { fill:var(--mid); }
+svg .pill-computed .pill-bg { fill:var(--drv-soft); }
+svg .pill-computed .pill-tx { fill:var(--drv); }
+svg .pill-dead .pill-bg, svg .pill-hole .pill-bg { fill:var(--bad-soft); }
+svg .pill-dead .pill-tx, svg .pill-hole .pill-tx { fill:var(--bad); }
+svg.svg-compact .nid { font-size:12.5px; }
+svg.svg-compact .ctext { font-size:13.2px; font-weight:480; }
+svg.svg-compact .n-root .ctext { font-size:14.5px; font-weight:650; }
+svg.svg-compact .pill-tx { font-size:9.5px; }
+svg.svg-compact .card-rcpt-tx { font-size:11px; }
+svg.svg-compact .shelf-lbl { font-size:10.5px; }
+svg.svg-compact .schip .sid { font-size:12px; }
+svg.svg-compact .schip .sgr { font-size:9.5px; }
+svg.svg-compact .schip .sref { font-size:11.6px; }
+svg .e-need { fill:none; stroke:color-mix(in srgb, var(--muted) 45%, var(--line));
+  stroke-width:1.6; stroke-linecap:round; }
+svg .e-attack { fill:none; stroke:var(--mid); stroke-width:1.7;
+  stroke-dasharray:6 4; stroke-linecap:round; }
+svg .e-derive { fill:none; stroke:var(--drv); stroke-width:1.7;
+  stroke-dasharray:4 3; opacity:.88; stroke-linecap:round; }
 svg .e-ground { fill:none; stroke-width:1.2; stroke-dasharray:2 4;
-  opacity:.6; }
+  opacity:.18; stroke-linecap:round; }
+svg.has-hover .e-ground:not(.dim) { opacity:.85; stroke-width:1.7; }
 svg .g-live { stroke:var(--ok); }
-svg .g-so { stroke:var(--bad); }
+svg .g-so { stroke:var(--bad); opacity:.88; stroke-width:1.8; }
 svg .g-mid { stroke:var(--muted); }
-svg .n-dead rect { stroke:var(--bad); stroke-width:2.6; }
-svg .e-dead { stroke:var(--bad); stroke-width:2.2; opacity:1; }
-.mapwrap a[data-id] { transition:opacity .3s ease; }
-.mapwrap .dim { opacity:.14; }
+svg .e-dead { stroke:var(--bad); stroke-width:2.6; opacity:1; }
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .ctext,
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .nid,
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-rcpt,
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bar { opacity:.52; }
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bg { stroke-opacity:.42; }
+svg:has(.e-dead) .e-need:not(.e-dead) { opacity:.35; }
+svg.has-hover .node:not(.dim) .ctext,
+svg.has-hover .node:not(.dim) .nid,
+svg.has-hover .node:not(.dim) .card-rcpt,
+svg.has-hover .node:not(.dim) .card-bar,
+svg.has-hover .e-need:not(.dim) { opacity:1; }
+svg.has-hover .node:not(.dim) .card-bg { stroke-opacity:1; }
+.replaying .node:not(.n-live):not(.n-hole):not(.n-dead):not(.n-eval) .card-rcpt { opacity:0; }
+svg .shelf-line { stroke:var(--line); stroke-width:1; stroke-dasharray:3 3; }
+svg .shelf-lbl { fill:var(--muted); font-family:var(--mono); font-size:9.5px;
+  font-weight:700; letter-spacing:.12em; }
+svg .schip .scard { fill:var(--paper); stroke:var(--line); stroke-width:1.1; }
+svg .schip.live .scard { stroke:color-mix(in srgb, var(--ok) 50%, var(--line)); }
+svg .schip.walled .scard { stroke:color-mix(in srgb, var(--mid) 55%, var(--line)); }
+svg .schip.so .scard { stroke:var(--bad); stroke-width:1.5; }
+svg .schip .sdot { fill:var(--muted); }
+svg .schip.live .sdot { fill:var(--ok); }
+svg .schip.walled .sdot { fill:var(--mid); }
+svg .schip.so .sdot { fill:var(--bad); }
+svg .schip .sid { fill:var(--ink); font-family:var(--mono); font-size:11px;
+  font-weight:700; }
+svg .schip .sgr { fill:var(--muted); font-family:var(--mono); font-size:8.5px;
+  font-weight:700; letter-spacing:.04em; }
+svg .schip.live .sgr { fill:var(--ok); }
+svg .schip.walled .sgr { fill:var(--mid); }
+svg .schip.so .sgr { fill:var(--bad); }
+svg .schip .sref { fill:var(--ink2); font-family:var(--sans); font-size:10.5px; }
+.mapwrap a[data-id] { transition:opacity .25s ease; }
+.mapwrap a[data-id]:hover .card-bg,
+.mapwrap a[data-id]:hover .scard { stroke-width:2; }
+.mapwrap .dim { opacity:.12; }
 .mapwrap g[id^="mn-"], .mapwrap g[id^="mc-"] { transform-box:fill-box;
-  transform-origin:center; transition:opacity .55s ease,
-  transform .55s cubic-bezier(.22,.9,.35,1); }
-.mapwrap path { transition:opacity .6s ease; }
-g.fut { opacity:0; transform:translateY(10px); }
+  transform-origin:center; transition:opacity .45s ease,
+  transform .45s cubic-bezier(.22,.9,.35,1); }
+.mapwrap path { transition:opacity .45s ease; }
+g.fut { opacity:0; transform:translateY(8px); }
 path.fut { opacity:0; }
 .noanim, .noanim * { transition:none; animation:none; }
 @keyframes cg-pulse { 0%, 100% { transform:scale(1); }
-  50% { transform:scale(1.04); } }
-g.now { animation:cg-pulse .8s ease-in-out 2; }
+  50% { transform:scale(1.03); } }
+g.now { animation:cg-pulse .75s ease-in-out 2; }
 .replaybar { display:flex; gap:8px; align-items:center; flex-wrap:wrap;
   font:12px var(--mono); margin:4px 0 10px; }
-.replaybar button { font:600 12px var(--mono); padding:4px 12px;
-  border:1.5px solid var(--line); background:var(--card); color:var(--ink);
-  border-radius:6px; cursor:pointer; }
+.replaybar button, .replaybar select { font:600 11.5px var(--mono);
+  padding:5px 12px; border:1px solid var(--line); background:var(--card);
+  color:var(--ink); border-radius:7px; cursor:pointer; }
 .replaybar button:hover { border-color:var(--accent); color:var(--accent); }
 .replaybar .ractive, #rscrub { display:none; }
-.replaying .replaybar .ractive { display:inline-flex; gap:8px; }
-.replaying #rscrub { display:inline-block; flex:1; min-width:140px;
+.replaying .replaybar .ractive { display:inline-flex; gap:6px; align-items:center; }
+.replaying #rscrub { display:inline-block; flex:1; min-width:120px;
   accent-color:var(--accent); }
-#rstep { color:var(--muted); }
-.capbar { display:none; background:var(--card); border:1px solid var(--line);
-  border-left:4px solid var(--accent); border-radius:6px;
-  padding:10px 14px; min-height:60px; font:13px/1.55 var(--mono);
-  margin:0 0 10px; transition:opacity .25s ease, transform .25s ease; }
+#rstep { color:var(--muted); font-size:11px; }
+.capbar { display:none; position:relative; overflow:hidden;
+  background:var(--card); border:1px solid var(--line);
+  border-left:4px solid var(--accent); border-radius:10px;
+  padding:10px 15px 13px; min-height:68px; font:13.5px/1.45 var(--sans);
+  color:var(--ink); margin:0 0 10px; box-shadow:var(--shadow);
+  transition:opacity .2s ease, transform .2s ease; }
+.capbar.cap-bad { border-left-color:var(--bad); }
+.capbar.cap-ok { border-left-color:var(--ok); }
+.capbar.cap-drv { border-left-color:var(--drv); }
+.capbar.cap-mid { border-left-color:var(--mid); }
 .replaying .capbar { display:block; }
-.capbar.capfade { opacity:0; transform:translateY(5px); }
-.capbar .ek { color:var(--accent); font-weight:700; margin-right:8px; }
+.capbar.capfade { opacity:0; transform:translateY(4px); }
+.cap-head { display:flex; align-items:center; justify-content:space-between;
+  gap:8px; margin-bottom:4px; }
+.capbar .ek { display:inline-block; font:700 10.5px var(--mono);
+  letter-spacing:.06em; color:var(--accent); background:var(--accent-soft);
+  padding:2px 8px; border-radius:5px; }
+.capbar.cap-bad .ek { color:var(--bad); background:var(--bad-soft); }
+.capbar.cap-ok .ek { color:var(--ok); background:var(--ok-soft); }
+.capbar.cap-drv .ek { color:var(--drv); background:var(--drv-soft); }
+.capbar.cap-mid .ek { color:var(--mid); background:var(--mid-soft); }
+.capbar .ecnt { font:600 11px var(--mono); color:var(--muted); }
+.capbar .ecap { color:var(--ink); overflow-wrap:anywhere; }
+.capbar .cprog { position:absolute; left:0; bottom:0; height:3px;
+  background:var(--accent); transition:width .25s ease; }
+.capbar.cap-bad .cprog { background:var(--bad); }
+.capbar.cap-ok .cprog { background:var(--ok); }
+.capbar.cap-drv .cprog { background:var(--drv); }
+.capbar.cap-mid .cprog { background:var(--mid); }
 #rlog { display:none; font:11.5px/1.9 var(--mono); color:var(--muted);
   max-height:170px; overflow-y:auto; border-top:1px solid var(--line);
   padding-top:8px; margin-top:12px; }
 .replaying #rlog { display:block; }
 #rlog b { color:var(--accent); display:inline-block; min-width:96px; }
-svg .schip rect { fill:var(--paper); stroke:var(--line); }
-svg .schip.live rect { stroke:var(--ok); }
-svg .schip.walled rect { stroke:var(--mid); }
-svg .schip.so rect { stroke:var(--bad); }
-svg .schip text { fill:var(--muted); font-size:11px; font-weight:700; }
-.badge.linch { color:var(--ok); border-color:var(--ok); font-weight:700; }
-.badge.attack { color:var(--mid); border-color:var(--mid); font-weight:700; }
-table { border-collapse:collapse; width:100%; font-size:14px; }
-th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line);
+.badge.linch { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 45%, transparent);
+  background:var(--ok-soft); font-weight:700; }
+.badge.attack { color:var(--mid); border-color:color-mix(in srgb, var(--mid) 45%, transparent);
+  background:var(--mid-soft); font-weight:700; }
+table { border-collapse:collapse; width:100%; font-size:14px;
+  background:var(--card); border:1px solid var(--line); border-radius:10px;
+  overflow:hidden; box-shadow:var(--shadow); }
+th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line);
   vertical-align:top; }
-th { font-size:11px; letter-spacing:.08em; text-transform:uppercase;
-  color:var(--muted); }
-td.mono, .mono { font-family:var(--mono); font-size:12.5px; }
-blockquote { margin:6px 0 0; padding:2px 12px; border-left:3px solid var(--line);
-  color:var(--muted); font-size:13.5px; font-style:italic; }
+tbody tr:last-child td { border-bottom:none; }
+th { font:700 10.5px var(--mono); letter-spacing:.09em; text-transform:uppercase;
+  color:var(--muted); background:var(--surface); }
+td.mono, .mono { font-family:var(--mono); font-size:12px; font-weight:600; }
+blockquote { margin:6px 0 0; padding:4px 12px; border-left:3px solid var(--line);
+  color:var(--ink2); font-size:13px; font-style:italic; }
 details { margin:28px 0; }
-summary { cursor:pointer; font-weight:600; }
+summary { cursor:pointer; font:600 13px var(--mono); color:var(--muted); }
 .trailbox { background:var(--card); border:1px solid var(--line);
-  border-radius:6px; padding:10px 14px; font:12px/1.9 var(--mono);
-  overflow-x:auto; margin-top:10px; }
+  border-radius:10px; padding:12px 16px; font:11.5px/1.9 var(--mono);
+  overflow-x:auto; margin-top:10px; box-shadow:var(--shadow); }
 .tline { white-space:nowrap; }
 .tev { display:inline-block; min-width:104px; color:var(--accent);
   font-weight:700; }
-.ledger { background:var(--card); border:2px solid var(--bad);
-  border-radius:6px; padding:10px 16px; margin:14px 0; }
-footer { margin-top:48px; color:var(--muted); font-size:12.5px;
-  border-top:1px solid var(--line); padding-top:12px; }
+.ledger { background:color-mix(in srgb, var(--bad) 5%, var(--card));
+  border:1.5px solid color-mix(in srgb, var(--bad) 55%, var(--line));
+  border-radius:8px; padding:12px 16px; margin:12px 0 4px; font-size:14px; }
+footer { margin-top:52px; color:var(--muted); font-size:12.5px;
+  border-top:1px solid var(--line); padding-top:14px; }
 #copytext, .ptext { position:absolute; left:-9999px; top:0; }
 a { color:var(--accent); }
+@media (max-width: 680px) {
+  body { font-size:15px; line-height:1.6; }
+  header.top { flex-wrap:nowrap; padding:9px 14px; gap:8px; }
+  .brand { font-size:11px; letter-spacing:.1em; }
+  nav.toc { display:none; }
+  .chip { font-size:10.5px; padding:3px 9px; max-width:44vw;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #copybtn { padding:5px 10px; font-size:11.5px; white-space:nowrap; }
+  main { padding:16px 14px 64px; }
+  h1 { font-size:21px; line-height:1.25; margin:4px 0 6px; }
+  h2 { margin:26px 0 12px; }
+  #sec-verdict h2 { margin-top:14px; }
+  .verdict-card { padding:14px 14px; }
+  .verdict-line { font-size:16.5px; }
+  .stats { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px;
+    margin:12px 0 0; }
+  .stat { padding:8px 10px; }
+  .stat b { font-size:13px; }
+  article.passage { padding:12px 14px; }
+  .map-hint { display:block; }
+  .mapwrap { position:static; left:auto; transform:none; width:100%;
+    padding:10px 8px; border-radius:10px; }
+  .mapwrap svg:not(.svg-compact) { min-width:620px; }
+  ul.tree ul { padding-left:12px; margin:6px 0 6px 3px; }
+  .claim-line { padding:7px 9px; background:var(--card);
+    border:1px solid var(--line); border-radius:8px; }
+  .badge-row { margin:6px 0 0 0; }
+  .badge { font-size:10.5px; padding:3px 7px; }
+  table, thead, tbody, tr, td { display:block; width:100%; }
+  table { background:transparent; border:none; box-shadow:none; overflow:visible; }
+  thead { display:none; }
+  tbody tr { background:var(--card); border:1px solid var(--line);
+    border-radius:10px; padding:10px 12px; margin-bottom:10px;
+    box-shadow:var(--shadow); }
+  tbody td { border-bottom:none; padding:3px 0; overflow-wrap:anywhere; }
+  tbody td:first-child { font-size:12px; color:var(--muted); }
+  tbody td:nth-child(4) { margin-top:6px; padding-top:6px;
+    border-top:1px dashed var(--line); font-size:13px; }
+}
 @media print {
-  header.top { position:static; }
-  #copybtn, .pcopy, nav.toc { display:none; }
-  :root { --ink:#1a1613; --paper:#fff; --card:#fff; --line:#bbb;
-    --muted:#555; }
-  article.passage, .trailbox, .stat, .ledger { break-inside:avoid; }
+  header.top { position:static; backdrop-filter:none; }
+  #copybtn, .pcopy, nav.toc, .map-hint { display:none; }
+  :root { --ink:#1a1613; --paper:#fff; --card:#fff; --surface:#f5f3ee;
+    --line:#ccc; --muted:#555; --shadow:none; }
+  article.passage, .trailbox, .stat, .ledger, .verdict-card, .mapwrap {
+    break-inside:avoid; }
 }
 
-.rmain { max-width:1560px; margin:0 auto; padding:14px 20px 60px; }
-.rtitle { font-size:19px; font-weight:700; line-height:1.35;
-  margin:6px 0 10px; }
+.rmain { max-width:1240px; margin:0 auto; padding:18px 22px 48px; }
+.rhead { display:flex; align-items:center; justify-content:space-between;
+  gap:10px; flex-wrap:wrap; margin-bottom:6px; }
+.rtitle { font-size:20px; font-weight:750; line-height:1.3;
+  letter-spacing:-.015em; margin:4px 0 12px; color:var(--ink); }
+.rmain .mapwrap { position:static; left:auto; transform:none; width:100%;
+  margin:10px 0 0; }
+.rmain.compact { padding:14px 16px 24px; }
+.rmain.compact .rhead { margin-bottom:8px; }
+.rmain.compact .rhead .brand { font-size:12px; letter-spacing:.12em; }
+.rmain.compact .rhead .chip { font-size:11.5px; padding:3px 11px; max-width:none; }
+.rmain.compact .rtitle { display:none; }
+.rmain.compact .capbar { font-size:14.5px; line-height:1.42; padding:11px 14px 14px;
+  min-height:76px; }
+.rmain.compact .capbar .ek { font-size:11px; }
+.rmain.compact .capbar .ecnt { font-size:11.5px; }
+.rmain.compact .mapwrap { padding:10px 6px 8px; }
+.rmain.compact .mapwrap svg { min-width:0; width:100%; }
 .framemode .replaybar, .framemode #rlog { display:none; }
-body:has(.framemode) .rmain { max-width:none; }
-.framemode .mapwrap { width:max-content; max-width:none; left:0;
-  transform:none; }
+body:has(.framemode) .rmain { padding:14px 16px 16px; }
+.framemode .capbar { min-height:80px; }
+.rmain.compact .framemode .capbar { min-height:78px; }
+.framemode .mapwrap { box-shadow:none; }
 </style></head><body>
-<div class='rmain'>
-<p class='meta'>claimground replay: how the run thought</p>
+<div class='rmain' style='max-width:1174px'>
+<div class='rhead'><span class='brand'>CLAIMGROUND REPLAY</span><span class='chip SUPPORTED'>SUPPORTED</span></div>
 <div class='rtitle'>No commercially available autonomous seeder can plant a quarter-acre plot for less than ten times the cost of hired labor in its first season</div>
 <div id='replayroot'>
 <div class='replaybar'><button id='rplay'>replay the run</button><span class='ractive'><button id='rpause'>pause</button><button id='rprev'>&lt;</button><button id='rnext'>&gt;</button><select id='rspeed'><option value='1400'>slow</option><option value='900' selected>normal</option><option value='450'>fast</option></select></span><input type='range' id='rscrub' min='0' max='51' value='0'><span id='rstep' class='ractive'></span></div>
 <div class='capbar' id='capbar'></div>
-<div class='mapwrap'><svg viewBox='0 0 1694 302' style='width:1694px'><path id="me-c1-c2" d="M847 74 C 847 96, 112 114, 112 136" class="e-need" data-kind="need" data-from="c1" data-to="c2"><title>c1 needs c2</title></path><path id="me-c1-c3" d="M847 74 C 847 96, 322 114, 322 136" class="e-need" data-kind="need" data-from="c1" data-to="c3"><title>c1 needs c3</title></path><path id="me-c1-c4" d="M847 74 C 847 96, 532 114, 532 136" class="e-need" data-kind="need" data-from="c1" data-to="c4"><title>c1 needs c4</title></path><path id="me-c1-c5" d="M847 74 C 847 96, 742 114, 742 136" class="e-need" data-kind="need" data-from="c1" data-to="c5"><title>c1 needs c5</title></path><path id="me-c1-c6" d="M847 74 C 847 96, 952 114, 952 136" class="e-need" data-kind="need" data-from="c1" data-to="c6"><title>c1 needs c6</title></path><path id="me-c1-c7" d="M847 74 C 847 96, 1162 114, 1162 136" class="e-need" data-kind="need" data-from="c1" data-to="c7"><title>c1 needs c7</title></path><path id="me-c1-a1" d="M847 74 C 847 96, 1372 114, 1372 136" class="e-attack" data-kind="attack" data-from="c1" data-to="a1"><title>c1 is attacked by a1</title></path><path id="me-c1-a2" d="M847 74 C 847 96, 1582 114, 1582 136" class="e-attack" data-kind="attack" data-from="c1" data-to="a2"><title>c1 is attacked by a2</title></path><path id="mg-c2-s1" d="M112 194 C 112 220, 121 226, 121 246" class="e-ground g-live" data-kind="ground" data-from="c2" data-to="s1"><title>s1 grounds c2 @ product pricing section near top of page [LIVE] :: &quot;$7,995.00&quot;</title></path><path id="mg-c3-s1" d="M322 194 C 322 220, 121 226, 121 246" class="e-ground g-live" data-kind="ground" data-from="c3" data-to="s1"><title>s1 grounds c3 @ Nominal machine dimensions section [LIVE] :: &quot;Width: Up to 1.5m (Genesis) or 3m (Genesis XL); Length: Up to 3m (Genesis) or 6m (Genesis XL)&quot;</title></path><path id="mg-c4-s5" d="M532 194 C 532 220, 1089 226, 1089 246" class="e-ground g-live" data-kind="ground" data-from="c4" data-to="s5"><title>s5 grounds c4 @ Scaleable with more robots feature section [LIVE] :: &quot;We suggest the FD20 for fields between 20 and 30 hectares, depending on the crops grown&quot;</title></path><path id="mg-c4-s6" d="M532 194 C 532 220, 1331 226, 1331 246" class="e-ground g-live" data-kind="ground" data-from="c4" data-to="s6"><title>s6 grounds c4 @ [PRICE] ALERT section and main product header [LIVE] :: &quot;$60,000&quot;</title></path><path id="mg-c5-s3" d="M742 194 C 742 220, 605 226, 605 246" class="e-ground g-live" data-kind="ground" data-from="c5" data-to="s3"><title>s3 grounds c5 @ Wages &amp; Employment Trends section, 2025 BLS wage data [LIVE] :: &quot;$17.15 hourly, $35,660 annual&quot;</title></path><path id="mg-c6-s4" d="M952 194 C 952 220, 847 226, 847 246" class="e-ground g-live" data-kind="ground" data-from="c6" data-to="s4"><title>s4 grounds c6 @ Description section under main product heading [LIVE] :: &quot;With the JP5 you can quickly plant up to 10 rows with just two passes on a 30″ bed.&quot;</title></path><path id="mg-c7-s7" d="M1162 194 C 1162 220, 1573 226, 1573 246" class="e-ground g-live" data-kind="ground" data-from="c7" data-to="s7"><title>s7 grounds c7 @ Analyzing Direct Costs section [LIVE] :: &quot;the ROI period of FarmBot Express is under four years&quot;</title></path><path id="mg-a2-s7" d="M1582 194 C 1582 220, 1573 226, 1573 246" class="e-ground g-live" data-kind="ground" data-from="a2" data-to="s7"><title>s7 grounds a2 @ Scaling to the MAX section [LIVE] :: &quot;FarmBot Express MAX could have a return on investment period that is around 6 months&quot;</title></path><g id="mn-c1" class="node n-root"><title>No commercially available autonomous seeder can plant a quarter-acre plot for less than ten times the cost of hired labor in its first season</title><rect x="749" y="16" width="196" height="58" rx="6"/><text x="758" y="32"><tspan class="nid">c1</tspan></text><text x="758" y="48">No commercially available</text><text x="758" y="63">autonomous seeder ca...</text></g><g id="mn-c2" class="node n-live"><title>The cheapest garden-scale autonomous seeder sells for $7,995</title><rect x="14" y="136" width="196" height="58" rx="6"/><text x="23" y="152"><tspan class="nid">c2</tspan></text><text x="23" y="168">The cheapest garden-scale</text><text x="23" y="183">autonomous seeder se...</text></g><g id="mn-c3" class="node n-live"><title>That seeder&#x27;s maximum footprint is 3 by 6 meters, 18 square meters</title><rect x="224" y="136" width="196" height="58" rx="6"/><text x="233" y="152"><tspan class="nid">c3</tspan></text><text x="233" y="168">That seeder&#x27;s maximum</text><text x="233" y="183">footprint is 3 by 6 ...</text></g><g id="mn-c4" class="node n-live"><title>Field-scale autonomous seeders cost about $60,000 and are designed for fields of 20 to 30 hectares</title><rect x="434" y="136" width="196" height="58" rx="6"/><text x="443" y="152"><tspan class="nid">c4</tspan></text><text x="443" y="168">Field-scale autonomous</text><text x="443" y="183">seeders cost about $...</text></g><g id="mn-c5" class="node n-live"><title>Hired crop labor costs $17.15 per hour at the US median</title><rect x="644" y="136" width="196" height="58" rx="6"/><text x="653" y="152"><tspan class="nid">c5</tspan></text><text x="653" y="168">Hired crop labor costs</text><text x="653" y="183">$17.15 per hour at t...</text></g><g id="mn-c6" class="node n-live"><title>A walk-behind push seeder plants a full 30-inch bed in one or two walking passes</title><rect x="854" y="136" width="196" height="58" rx="6"/><text x="863" y="152"><tspan class="nid">c6</tspan></text><text x="863" y="168">A walk-behind push seeder</text><text x="863" y="183">plants a full 30-inc...</text></g><g id="mn-c7" class="node n-linch n-live"><title>Even by the vendor&#x27;s own ROI analysis, measured against retail produce prices, FarmBot&#x27;s direct-cost payback takes years, not one season</title><rect x="1064" y="136" width="196" height="58" rx="6"/><text x="1073" y="152"><tspan class="nid">c7 LINCHPIN</tspan></text><text x="1073" y="168">Even by the vendor&#x27;s own</text><text x="1073" y="183">ROI analysis, measur...</text></g><g id="mn-a1" class="node n-attack n-hole"><title>A commercially available seeder exists that plants a quarter acre cheaply enough to bring the gap under tenfold</title><rect x="1274" y="136" width="196" height="58" rx="6"/><text x="1283" y="152"><tspan class="nid">a1 ATTACK HOLE</tspan></text><text x="1283" y="168">A commercially available</text><text x="1283" y="183">seeder exists that p...</text></g><g id="mn-a2" class="node n-attack n-live"><title>FarmBot&#x27;s maker publishes an ROI analysis showing the robot pays for itself</title><rect x="1484" y="136" width="196" height="58" rx="6"/><text x="1493" y="152"><tspan class="nid">a2 ATTACK</tspan></text><text x="1493" y="168">FarmBot&#x27;s maker publishes</text><text x="1493" y="183">an ROI analysis show...</text></g><g id="mc-s1" class="schip live"><title>FarmBot Genesis XL v1.8 product page [LIVE]</title><rect x="95" y="256" width="52" height="24" rx="12"/><text x="121" y="272" text-anchor="middle">s1</text></g><g id="mc-s2" class="schip walled"><title>BLS OES 45-2092 Farmworkers and Laborers, Crop (current) [WALLED]</title><rect x="337" y="256" width="52" height="24" rx="12"/><text x="363" y="272" text-anchor="middle">s2</text></g><g id="mc-s3" class="schip live"><title>O*NET OnLine 45-2092.00 summary (republishes BLS wage data) [LIVE]</title><rect x="579" y="256" width="52" height="24" rx="12"/><text x="605" y="272" text-anchor="middle">s3</text></g><g id="mc-s4" class="schip live"><title>Paperpot Co, Jang JP5 seeder product page [LIVE]</title><rect x="821" y="256" width="52" height="24" rx="12"/><text x="847" y="272" text-anchor="middle">s4</text></g><g id="mc-s5" class="schip live"><title>FarmDroid FD20 product page [LIVE]</title><rect x="1063" y="256" width="52" height="24" rx="12"/><text x="1089" y="272" text-anchor="middle">s5</text></g><g id="mc-s6" class="schip live"><title>Robotomated FD20 review page [LIVE]</title><rect x="1305" y="256" width="52" height="24" rx="12"/><text x="1331" y="272" text-anchor="middle">s6</text></g><g id="mc-s7" class="schip live"><title>FarmBot official ROI page [LIVE]</title><rect x="1547" y="256" width="52" height="24" rx="12"/><text x="1573" y="272" text-anchor="middle">s7</text></g></svg></div>
+<div class='mapwrap'><svg viewBox='0 0 1110 568' style='width:100%;max-width:1110px'><defs><filter id="cg-sh" x="-8%" y="-10%" width="116%" height="126%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#1f1b16" flood-opacity="0.07"/></filter></defs><g class="cg-shelf"><line x1="24" y1="432" x2="1086" y2="432" class="shelf-line"/><text x="24" y="445" class="shelf-lbl">SOURCES</text></g><g class="cg-edges"><path id="me-c1-c2" d="M555 122 C 555 143, 150 147, 150 168" class="e-need" data-kind="need" data-from="c1" data-to="c2"><title>c1 needs c2</title></path><path id="me-c1-c3" d="M555 122 C 555 143, 420 147, 420 168" class="e-need" data-kind="need" data-from="c1" data-to="c3"><title>c1 needs c3</title></path><path id="me-c1-c4" d="M555 122 C 555 143, 690 147, 690 168" class="e-need" data-kind="need" data-from="c1" data-to="c4"><title>c1 needs c4</title></path><path id="me-c1-c5" d="M555 122 C 555 143, 960 147, 960 168" class="e-need" data-kind="need" data-from="c1" data-to="c5"><title>c1 needs c5</title></path><path id="me-c1-c6" d="M555 122 C 555 198, 150 214, 150 290" class="e-need" data-kind="need" data-from="c1" data-to="c6"><title>c1 needs c6</title></path><path id="me-c1-c7" d="M555 122 C 555 198, 420 214, 420 290" class="e-need" data-kind="need" data-from="c1" data-to="c7"><title>c1 needs c7</title></path><path id="me-c1-a1" d="M555 122 C 555 198, 690 214, 690 290" class="e-attack" data-kind="attack" data-from="c1" data-to="a1"><title>c1 is attacked by a1</title></path><path id="me-c1-a2" d="M555 122 C 555 198, 960 214, 960 290" class="e-attack" data-kind="attack" data-from="c1" data-to="a2"><title>c1 is attacked by a2</title></path><path id="mg-c2-s1" d="M150 272 C 150 353, 267 371, 267 452" class="e-ground g-live" data-kind="ground" data-from="c2" data-to="s1"><title>s1 grounds c2 @ product pricing section near top of page [LIVE] :: &quot;$7,995.00&quot;</title></path><path id="mg-c3-s1" d="M420 272 C 420 353, 267 371, 267 452" class="e-ground g-live" data-kind="ground" data-from="c3" data-to="s1"><title>s1 grounds c3 @ Nominal machine dimensions section [LIVE] :: &quot;Width: Up to 1.5m (Genesis) or 3m (Genesis XL); Length: Up to 3m (Genesis) or 6m (Genesis XL)&quot;</title></path><path id="mg-c4-s5" d="M690 272 C 690 378, 363 402, 363 508" class="e-ground g-live" data-kind="ground" data-from="c4" data-to="s5"><title>s5 grounds c4 @ Scaleable with more robots feature section [LIVE] :: &quot;We suggest the FD20 for fields between 20 and 30 hectares, depending on the crops grown&quot;</title></path><path id="mg-c4-s6" d="M690 272 C 690 378, 555 402, 555 508" class="e-ground g-live" data-kind="ground" data-from="c4" data-to="s6"><title>s6 grounds c4 @ [PRICE] ALERT section and main product header [LIVE] :: &quot;$60,000&quot;</title></path><path id="mg-c5-s3" d="M960 272 C 960 353, 651 371, 651 452" class="e-ground g-live" data-kind="ground" data-from="c5" data-to="s3"><title>s3 grounds c5 @ Wages &amp; Employment Trends section, 2025 BLS wage data [LIVE] :: &quot;$17.15 hourly, $35,660 annual&quot;</title></path><path id="mg-c6-s4" d="M150 394 C 150 420, 843 426, 843 452" class="e-ground g-live" data-kind="ground" data-from="c6" data-to="s4"><title>s4 grounds c6 @ Description section under main product heading [LIVE] :: &quot;With the JP5 you can quickly plant up to 10 rows with just two passes on a 30″ bed.&quot;</title></path><path id="mg-c7-s7" d="M420 394 C 420 445, 747 457, 747 508" class="e-ground g-live" data-kind="ground" data-from="c7" data-to="s7"><title>s7 grounds c7 @ Analyzing Direct Costs section [LIVE] :: &quot;the ROI period of FarmBot Express is under four years&quot;</title></path><path id="mg-a2-s7" d="M960 394 C 960 445, 747 457, 747 508" class="e-ground g-live" data-kind="ground" data-from="a2" data-to="s7"><title>s7 grounds a2 @ Scaling to the MAX section [LIVE] :: &quot;FarmBot Express MAX could have a return on investment period that is around 6 months&quot;</title></path></g><g class="cg-nodes"><g id="mn-c1" class="node n-root"><title>No commercially available autonomous seeder can plant a quarter-acre plot for less than ten times the cost of hired labor in its first season</title><rect class="card-bg" x="345" y="18" width="420" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="346" y="28" width="4" height="84" rx="2"/><text class="nid" x="359" y="38">c1</text><text class="ctext" x="359" y="57">No commercially available autonomous seeder can plant</text><text class="ctext" x="359" y="73">a quarter-acre plot for less than ten times the cost</text><text class="ctext" x="359" y="89">of hired labor in its first season</text><g class="card-rcpt"><line class="card-div" x1="357" y1="99" x2="753" y2="99"/><text class="card-rcpt-tx rf-ok" x="359" y="113">✓ 6/6 premises hold</text></g></g><g id="mn-c2" class="node n-live"><title>The cheapest garden-scale autonomous seeder sells for $7,995</title><rect class="card-bg" x="24" y="168" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="25" y="178" width="4" height="84" rx="2"/><text class="nid" x="38" y="188">c2</text><text class="ctext" x="38" y="207">The cheapest garden-scale</text><text class="ctext" x="38" y="223">autonomous seeder sells for</text><text class="ctext" x="38" y="239">$7,995</text><g class="card-rcpt"><line class="card-div" x1="36" y1="249" x2="264" y2="249"/><text class="card-rcpt-tx rf-ok" x="38" y="263">✓ s1 · FarmBot Genesis XL v1.8 p…</text></g></g><g id="mn-c3" class="node n-live"><title>That seeder&#x27;s maximum footprint is 3 by 6 meters, 18 square meters</title><rect class="card-bg" x="294" y="168" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="295" y="178" width="4" height="84" rx="2"/><text class="nid" x="308" y="188">c3</text><text class="ctext" x="308" y="207">That seeder&#x27;s maximum footprint</text><text class="ctext" x="308" y="223">is 3 by 6 meters, 18 square</text><text class="ctext" x="308" y="239">meters</text><g class="card-rcpt"><line class="card-div" x1="306" y1="249" x2="534" y2="249"/><text class="card-rcpt-tx rf-ok" x="308" y="263">✓ s1 · FarmBot Genesis XL v1.8 p…</text></g></g><g id="mn-c4" class="node n-live"><title>Field-scale autonomous seeders cost about $60,000 and are designed for fields of 20 to 30 hectares</title><rect class="card-bg" x="564" y="168" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="565" y="178" width="4" height="84" rx="2"/><text class="nid" x="578" y="188">c4</text><text class="ctext" x="578" y="207">Field-scale autonomous seeders</text><text class="ctext" x="578" y="223">cost about $60,000 and are</text><text class="ctext" x="578" y="239">designed for fields of 20 to 3…</text><g class="card-rcpt"><line class="card-div" x1="576" y1="249" x2="804" y2="249"/><text class="card-rcpt-tx rf-ok" x="578" y="263">✓ s5, s6 · LIVE</text></g></g><g id="mn-c5" class="node n-live"><title>Hired crop labor costs $17.15 per hour at the US median</title><rect class="card-bg" x="834" y="168" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="835" y="178" width="4" height="84" rx="2"/><text class="nid" x="848" y="188">c5</text><text class="ctext" x="848" y="207">Hired crop labor costs $17.15</text><text class="ctext" x="848" y="223">per hour at the US median</text><g class="card-rcpt"><line class="card-div" x1="846" y1="249" x2="1074" y2="249"/><text class="card-rcpt-tx rf-ok" x="848" y="263">✓ s3 · O*NET OnLine 45-2092.00 s…</text></g></g><g id="mn-c6" class="node n-live"><title>A walk-behind push seeder plants a full 30-inch bed in one or two walking passes</title><rect class="card-bg" x="24" y="290" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="25" y="300" width="4" height="84" rx="2"/><text class="nid" x="38" y="310">c6</text><text class="ctext" x="38" y="329">A walk-behind push seeder</text><text class="ctext" x="38" y="345">plants a full 30-inch bed in</text><text class="ctext" x="38" y="361">one or two walking passes</text><g class="card-rcpt"><line class="card-div" x1="36" y1="371" x2="264" y2="371"/><text class="card-rcpt-tx rf-ok" x="38" y="385">✓ s4 · Paperpot Co</text></g></g><g id="mn-c7" class="node n-linch n-live"><title>Even by the vendor&#x27;s own ROI analysis, measured against retail produce prices, FarmBot&#x27;s direct-cost payback takes years, not one season</title><rect class="card-bg" x="294" y="290" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="295" y="300" width="4" height="84" rx="2"/><text class="nid" x="308" y="310">c7</text><g class="pill-linch"><rect class="pill-bg" x="476" y="298" width="60" height="16" rx="4"/><text class="pill-tx" x="506" y="309" text-anchor="middle">LINCHPIN</text></g><text class="ctext" x="308" y="329">Even by the vendor&#x27;s own ROI</text><text class="ctext" x="308" y="345">analysis, measured against</text><text class="ctext" x="308" y="361">retail produce prices, FarmBot…</text><g class="card-rcpt"><line class="card-div" x1="306" y1="371" x2="534" y2="371"/><text class="card-rcpt-tx rf-ok" x="308" y="385">✓ s7 · FarmBot official ROI page</text></g></g><g id="mn-a1" class="node n-attack n-hole"><title>A commercially available seeder exists that plants a quarter acre cheaply enough to bring the gap under tenfold</title><rect class="card-bg" x="564" y="290" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="565" y="300" width="4" height="84" rx="2"/><text class="nid" x="578" y="310">a1</text><g class="pill-hole"><rect class="pill-bg" x="770" y="298" width="36" height="16" rx="4"/><text class="pill-tx" x="788" y="309" text-anchor="middle">HOLE</text></g><g class="pill-attack"><rect class="pill-bg" x="717" y="298" width="48" height="16" rx="4"/><text class="pill-tx" x="741" y="309" text-anchor="middle">ATTACK</text></g><text class="ctext" x="578" y="329">A commercially available seeder</text><text class="ctext" x="578" y="345">exists that plants a quarter</text><text class="ctext" x="578" y="361">acre cheaply enough to bring t…</text><g class="card-rcpt"><line class="card-div" x1="576" y1="371" x2="804" y2="371"/><text class="card-rcpt-tx rf-bad" x="578" y="385">✕ HOLE: Two search sweeps on 2026…</text></g></g><g id="mn-a2" class="node n-attack n-live"><title>FarmBot&#x27;s maker publishes an ROI analysis showing the robot pays for itself</title><rect class="card-bg" x="834" y="290" width="252" height="104" rx="10" filter="url(#cg-sh)"/><rect class="card-bar" x="835" y="300" width="4" height="84" rx="2"/><text class="nid" x="848" y="310">a2</text><g class="pill-attack"><rect class="pill-bg" x="1028" y="298" width="48" height="16" rx="4"/><text class="pill-tx" x="1052" y="309" text-anchor="middle">ATTACK</text></g><text class="ctext" x="848" y="329">FarmBot&#x27;s maker publishes an</text><text class="ctext" x="848" y="345">ROI analysis showing the robot</text><text class="ctext" x="848" y="361">pays for itself</text><g class="card-rcpt"><line class="card-div" x1="846" y1="371" x2="1074" y2="371"/><text class="card-rcpt-tx rf-ok" x="848" y="385">✓ s7 · FarmBot official ROI page</text></g></g><g id="mc-s1" class="schip live"><title>FarmBot Genesis XL v1.8 product page [LIVE]</title><rect class="scard" x="178" y="452" width="178" height="46" rx="8"/><circle class="sdot" cx="191" cy="466" r="3.5"/><text class="sid" x="200" y="470">s1</text><text class="sgr" x="346" y="469" text-anchor="end">LIVE</text><text class="sref" x="190" y="487">FarmBot Genesis XL v1…</text></g><g id="mc-s2" class="schip walled"><title>BLS OES 45-2092 Farmworkers and Laborers, Crop (current) [WALLED]</title><rect class="scard" x="370" y="452" width="178" height="46" rx="8"/><circle class="sdot" cx="383" cy="466" r="3.5"/><text class="sid" x="392" y="470">s2</text><text class="sgr" x="538" y="469" text-anchor="end">WALLED</text><text class="sref" x="382" y="487">BLS OES 45-2092 Farmwo…</text></g><g id="mc-s3" class="schip live"><title>O*NET OnLine 45-2092.00 summary (republishes BLS wage data) [LIVE]</title><rect class="scard" x="562" y="452" width="178" height="46" rx="8"/><circle class="sdot" cx="575" cy="466" r="3.5"/><text class="sid" x="584" y="470">s3</text><text class="sgr" x="730" y="469" text-anchor="end">LIVE</text><text class="sref" x="574" y="487">O*NET OnLine 45-2092.0…</text></g><g id="mc-s4" class="schip live"><title>Paperpot Co, Jang JP5 seeder product page [LIVE]</title><rect class="scard" x="754" y="452" width="178" height="46" rx="8"/><circle class="sdot" cx="767" cy="466" r="3.5"/><text class="sid" x="776" y="470">s4</text><text class="sgr" x="922" y="469" text-anchor="end">LIVE</text><text class="sref" x="766" y="487">Paperpot Co</text></g><g id="mc-s5" class="schip live"><title>FarmDroid FD20 product page [LIVE]</title><rect class="scard" x="274" y="508" width="178" height="46" rx="8"/><circle class="sdot" cx="287" cy="522" r="3.5"/><text class="sid" x="296" y="526">s5</text><text class="sgr" x="442" y="525" text-anchor="end">LIVE</text><text class="sref" x="286" y="543">FarmDroid FD20 product…</text></g><g id="mc-s6" class="schip live"><title>Robotomated FD20 review page [LIVE]</title><rect class="scard" x="466" y="508" width="178" height="46" rx="8"/><circle class="sdot" cx="479" cy="522" r="3.5"/><text class="sid" x="488" y="526">s6</text><text class="sgr" x="634" y="525" text-anchor="end">LIVE</text><text class="sref" x="478" y="543">Robotomated FD20 revie…</text></g><g id="mc-s7" class="schip live"><title>FarmBot official ROI page [LIVE]</title><rect class="scard" x="658" y="508" width="178" height="46" rx="8"/><circle class="sdot" cx="671" cy="522" r="3.5"/><text class="sid" x="680" y="526">s7</text><text class="sgr" x="826" y="525" text-anchor="end">LIVE</text><text class="sref" x="670" y="543">FarmBot official ROI p…</text></g></g></svg></div>
 <div id='rlog'></div>
 </div></div>
-<script>const TIMELINE = [{"k": "INTAKE", "cap": "One falsifiable sentence: \"No commercially available autonomous seeder can plant a quarter-acre plot for less than ten times the cost of hired labor in its first season\". A reader can disagree; the run may now begin.", "show": ["mn-c1"], "cls": [], "focus": ["mn-c1"]}, {"k": "REGISTER", "cap": "s1: FarmBot Genesis XL v1.8 product page. Guess at what it might bear on: garden robot price growing area dimensions. Nothing trusted yet.", "show": ["mc-s1"], "cls": [], "focus": ["mc-s1"]}, {"k": "REGISTER", "cap": "s2: BLS OES 45-2092 Farmworkers and Laborers, Crop (current). Guess at what it might bear on: farm labor hourly wage official. Nothing trusted yet.", "show": ["mc-s2"], "cls": [], "focus": ["mc-s2"]}, {"k": "REGISTER", "cap": "s3: O*NET OnLine 45-2092.00 summary (republishes BLS wage data). Guess at what it might bear on: farm labor hourly wage median. Nothing trusted yet.", "show": ["mc-s3"], "cls": [], "focus": ["mc-s3"]}, {"k": "REGISTER", "cap": "s4: Paperpot Co, Jang JP5 seeder product page. Guess at what it might bear on: push seeder rows passes bed seeding speed. Nothing trusted yet.", "show": ["mc-s4"], "cls": [], "focus": ["mc-s4"]}, {"k": "REGISTER", "cap": "s5: FarmDroid FD20 product page. Guess at what it might bear on: field seeding robot hectares design target. Nothing trusted yet.", "show": ["mc-s5"], "cls": [], "focus": ["mc-s5"]}, {"k": "REGISTER", "cap": "s6: Robotomated FD20 review page. Guess at what it might bear on: field seeding robot price coverage. Nothing trusted yet.", "show": ["mc-s6"], "cls": [], "focus": ["mc-s6"]}, {"k": "REGISTER", "cap": "s7: FarmBot official ROI page. Guess at what it might bear on: farmbot return on investment payback period savings baseline. Nothing trusted yet.", "show": ["mc-s7"], "cls": [], "focus": ["mc-s7"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c2: \"The cheapest garden-scale autonomous seeder sells for $7,995\"", "show": ["me-c1-c2", "mn-c2"], "cls": [], "focus": ["mn-c2"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c3: \"That seeder's maximum footprint is 3 by 6 meters, 18 square meters\"", "show": ["me-c1-c3", "mn-c3"], "cls": [], "focus": ["mn-c3"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c4: \"Field-scale autonomous seeders cost about $60,000 and are designed for fields of 20 to 30 hectares\"", "show": ["me-c1-c4", "mn-c4"], "cls": [], "focus": ["mn-c4"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c5: \"Hired crop labor costs $17.15 per hour at the US median\"", "show": ["me-c1-c5", "mn-c5"], "cls": [], "focus": ["mn-c5"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c6: \"A walk-behind push seeder plants a full 30-inch bed in one or two walking passes\"", "show": ["me-c1-c6", "mn-c6"], "cls": [], "focus": ["mn-c6"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c7: \"Even by the vendor's own ROI analysis, measured against retail produce prices, FarmBot's direct-cost payback takes years, not one season\"", "show": ["me-c1-c7", "mn-c7"], "cls": [], "focus": ["mn-c7"]}, {"k": "ATTACK", "cap": "Strongest case c1 is false? a1: \"A commercially available seeder exists that plants a quarter acre cheaply enough to bring the gap under tenfold\". Attacks get grounded with the same rigor.", "show": ["me-c1-a1", "mn-a1"], "cls": [], "focus": ["mn-a1"]}, {"k": "ATTACK", "cap": "Strongest case c1 is false? a2: \"FarmBot's maker publishes an ROI analysis showing the robot pays for itself\". Attacks get grounded with the same rigor.", "show": ["me-c1-a2", "mn-a2"], "cls": [], "focus": ["mn-a2"]}, {"k": "LINCHPIN", "cap": "c7 is the leaf the whole claim leans on hardest. It gets the strictest sourcing in the run.", "show": [], "cls": [["mn-c7", "n-linch"]], "focus": ["mn-c7"]}, {"k": "ATTACH", "cap": "c2 <- s1 @ product pricing section near top of page  ::  \"$7,995.00\"", "show": ["mg-c2-s1"], "cls": [], "focus": ["mn-c2", "mc-s1"]}, {"k": "GRADE", "cap": "FETCH and read s1 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s1", "live"], ["mn-c2", "n-live"]], "focus": ["mc-s1"]}, {"k": "WORK-ACROSS", "cap": "s1 is tested against everything it could touch. re-tested against the inverse graph; same locators as prior run", "show": [], "cls": [], "focus": ["mc-s1"]}, {"k": "ATTACH", "cap": "c3 <- s1 @ Nominal machine dimensions section  ::  \"Width: Up to 1.5m (Genesis) or 3m (Genesis XL); Length: Up to 3m (Genesis) or 6m (Genesis XL)\"", "show": ["mg-c3-s1"], "cls": [["mn-c3", "n-live"]], "focus": ["mn-c3", "mc-s1"]}, {"k": "ATTACH", "cap": "c4 <- s5 @ Scaleable with more robots feature section  ::  \"We suggest the FD20 for fields between 20 and 30 hectares, depending on the crops grown\"", "show": ["mg-c4-s5"], "cls": [], "focus": ["mn-c4", "mc-s5"]}, {"k": "GRADE", "cap": "FETCH and read s5 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s5", "live"], ["mn-c4", "n-live"]], "focus": ["mc-s5"]}, {"k": "ATTACH", "cap": "c4 <- s6 @ [PRICE] ALERT section and main product header  ::  \"$60,000\"", "show": ["mg-c4-s6"], "cls": [], "focus": ["mn-c4", "mc-s6"]}, {"k": "GRADE", "cap": "FETCH and read s6 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s6", "live"], ["mn-c4", "n-live"]], "focus": ["mc-s6"]}, {"k": "ATTACH", "cap": "c5 <- s3 @ Wages & Employment Trends section, 2025 BLS wage data  ::  \"$17.15 hourly, $35,660 annual\"", "show": ["mg-c5-s3"], "cls": [], "focus": ["mn-c5", "mc-s3"]}, {"k": "GRADE", "cap": "FETCH and read s3 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s3", "live"], ["mn-c5", "n-live"]], "focus": ["mc-s3"]}, {"k": "WORK-ACROSS", "cap": "s3 is tested against everything it could touch. in the inverse run the LOW median wage supports the root instead of attacking it; direction flipped with the claim, evidence unchanged", "show": [], "cls": [], "focus": ["mc-s3"]}, {"k": "ATTACH", "cap": "c6 <- s4 @ Description section under main product heading  ::  \"With the JP5 you can quickly plant up to 10 rows with just two passes on a 30″ bed.\"", "show": ["mg-c6-s4"], "cls": [], "focus": ["mn-c6", "mc-s4"]}, {"k": "GRADE", "cap": "FETCH and read s4 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s4", "live"], ["mn-c6", "n-live"]], "focus": ["mc-s4"]}, {"k": "ATTACH", "cap": "c7 <- s7 @ Analyzing Direct Costs section  ::  \"the ROI period of FarmBot Express is under four years\"", "show": ["mg-c7-s7"], "cls": [], "focus": ["mn-c7", "mc-s7"]}, {"k": "GRADE", "cap": "FETCH and read s7 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s7", "live"], ["mn-c7", "n-live"]], "focus": ["mc-s7"]}, {"k": "WORK-ACROSS", "cap": "s7 is tested against everything it could touch. ACH rule, both directions in one source: the vendor ROI page grounds the ATTACK (payback claimed, down to 6 months for MAX) at one locator and the LINCHPIN (direct-cost payback under four years, i.e. years not one season, against retail produce at $0.50/cup, not hired labor) at another", "show": [], "cls": [], "focus": ["mc-s7"]}, {"k": "ATTACH", "cap": "a2 <- s7 @ Scaling to the MAX section  ::  \"FarmBot Express MAX could have a return on investment period that is around 6 months\"", "show": ["mg-a2-s7"], "cls": [["mn-a2", "n-live"]], "focus": ["mn-a2", "mc-s7"]}, {"k": "GRADE", "cap": "GRADE s2: WALLED. HTTP 403 via WebFetch and curl with browser UA (verified in prior run same day); refusal, not a dead citation; wage grounded via s3", "show": [], "cls": [["mc-s2", "walled"]], "focus": ["mc-s2"]}, {"k": "HOLE", "cap": "a1 cannot be grounded, and that is declared, not papered over: Two search sweeps on 2026-08-04 found no such product. The only garden-bed-scale seeder ($7,995, 18 sq m) is roughly two orders of magnitude off on coverage-adjusted cost, and field-scale machines ($60,000, 20-30 hectare design targets) are priced for plots 80 to 120 times larger than a quarter acre. The attack cannot be grounded; it is recorded here so the search is repeatable.", "show": [], "cls": [["mn-a1", "n-hole"]], "focus": ["mn-a1"]}, {"k": "CLOSE", "cap": "try_close walks the six-step rule: nothing floating, no hole on the need-chain, no source says otherwise, no attack standing, linchpin held. CLOSED. The verdict is settled before any prose exists.", "show": [], "cls": [], "focus": []}, {"k": "PLAN", "cap": "Passage p1 planned and bound to blk1. Objections and the linchpin always get their own passage.", "show": [], "cls": [], "focus": []}, {"k": "PLAN", "cap": "Passage p2 planned and bound to blk2. Objections and the linchpin always get their own passage.", "show": [], "cls": [], "focus": []}, {"k": "PLAN", "cap": "Passage p3 planned and bound to blk3. Objections and the linchpin always get their own passage.", "show": [], "cls": [], "focus": []}, {"k": "PLAN", "cap": "Passage p4 planned and bound to blk4. Objections and the linchpin always get their own passage.", "show": [], "cls": [], "focus": []}, {"k": "FILL", "cap": "Prose written into p1 (75 words). The writer writes; the graph waits.", "show": [], "cls": [], "focus": []}, {"k": "GATE", "cap": "p1 rejected: deliberate natural-prose probe: all 4 sentences UNMAPPED at threshold 0.6 despite carrying every sourced number. Failure modes: (1) synonym substitution (robot/seeder, runs/sells, farms/fields) defeats token overlap; (2) sentence fusion (one sentence expressing two claims) fails both claims individually. Gate forces receipt-shaped prose; calibration datum for FIXES item 9.", "show": [], "cls": [], "focus": []}, {"k": "FILL", "cap": "Prose written into p1 (94 words). The writer writes; the graph waits.", "show": [], "cls": [], "focus": []}, {"k": "ACCEPT", "cap": "p1 passes every layer of the check (6 checkable sentence(s) all traced to the graph).", "show": [], "cls": [], "focus": []}, {"k": "FILL", "cap": "Prose written into p2 (18 words). The writer writes; the graph waits.", "show": [], "cls": [], "focus": []}, {"k": "ACCEPT", "cap": "p2 passes every layer of the check (0 checkable sentence(s) all traced to the graph).", "show": [], "cls": [], "focus": []}, {"k": "FILL", "cap": "Prose written into p3 (21 words). The writer writes; the graph waits.", "show": [], "cls": [], "focus": []}, {"k": "ACCEPT", "cap": "p3 passes every layer of the check (1 checkable sentence(s) all traced to the graph).", "show": [], "cls": [], "focus": []}, {"k": "FILL", "cap": "Prose written into p4 (21 words). The writer writes; the graph waits.", "show": [], "cls": [], "focus": []}, {"k": "ACCEPT", "cap": "p4 passes every layer of the check (1 checkable sentence(s) all traced to the graph).", "show": [], "cls": [], "focus": []}, {"k": "VERDICT", "cap": "SUPPORTED", "show": [], "cls": [], "focus": []}];
+<script>const TIMELINE = [{"k": "INTAKE", "cap": "One falsifiable sentence: \"No commercially available autonomous seeder can plant a quarter-acre plot for less than ten times the cost of hired labor in its first season\". A reader can disagree; the run may now begin.", "show": ["mn-c1"], "cls": [], "focus": ["mn-c1"]}, {"k": "REGISTER", "cap": "s1: FarmBot Genesis XL v1.8 product page. Guess at what it might bear on: garden robot price growing area dimensions. Nothing trusted yet.", "show": ["mc-s1"], "cls": [], "focus": ["mc-s1"]}, {"k": "REGISTER", "cap": "s2: BLS OES 45-2092 Farmworkers and Laborers, Crop (current). Guess at what it might bear on: farm labor hourly wage official. Nothing trusted yet.", "show": ["mc-s2"], "cls": [], "focus": ["mc-s2"]}, {"k": "REGISTER", "cap": "s3: O*NET OnLine 45-2092.00 summary (republishes BLS wage data). Guess at what it might bear on: farm labor hourly wage median. Nothing trusted yet.", "show": ["mc-s3"], "cls": [], "focus": ["mc-s3"]}, {"k": "REGISTER", "cap": "s4: Paperpot Co, Jang JP5 seeder product page. Guess at what it might bear on: push seeder rows passes bed seeding speed. Nothing trusted yet.", "show": ["mc-s4"], "cls": [], "focus": ["mc-s4"]}, {"k": "REGISTER", "cap": "s5: FarmDroid FD20 product page. Guess at what it might bear on: field seeding robot hectares design target. Nothing trusted yet.", "show": ["mc-s5"], "cls": [], "focus": ["mc-s5"]}, {"k": "REGISTER", "cap": "s6: Robotomated FD20 review page. Guess at what it might bear on: field seeding robot price coverage. Nothing trusted yet.", "show": ["mc-s6"], "cls": [], "focus": ["mc-s6"]}, {"k": "REGISTER", "cap": "s7: FarmBot official ROI page. Guess at what it might bear on: farmbot return on investment payback period savings baseline. Nothing trusted yet.", "show": ["mc-s7"], "cls": [], "focus": ["mc-s7"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c2: \"The cheapest garden-scale autonomous seeder sells for $7,995\"", "show": ["me-c1-c2", "mn-c2"], "cls": [], "focus": ["mn-c2"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c3: \"That seeder's maximum footprint is 3 by 6 meters, 18 square meters\"", "show": ["me-c1-c3", "mn-c3"], "cls": [], "focus": ["mn-c3"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c4: \"Field-scale autonomous seeders cost about $60,000 and are designed for fields of 20 to 30 hectares\"", "show": ["me-c1-c4", "mn-c4"], "cls": [], "focus": ["mn-c4"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c5: \"Hired crop labor costs $17.15 per hour at the US median\"", "show": ["me-c1-c5", "mn-c5"], "cls": [], "focus": ["mn-c5"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c6: \"A walk-behind push seeder plants a full 30-inch bed in one or two walking passes\"", "show": ["me-c1-c6", "mn-c6"], "cls": [], "focus": ["mn-c6"]}, {"k": "DECOMPOSE", "cap": "What must be true for c1 to hold? c7: \"Even by the vendor's own ROI analysis, measured against retail produce prices, FarmBot's direct-cost payback takes years, not one season\"", "show": ["me-c1-c7", "mn-c7"], "cls": [], "focus": ["mn-c7"]}, {"k": "ATTACK", "cap": "Strongest case c1 is false? a1: \"A commercially available seeder exists that plants a quarter acre cheaply enough to bring the gap under tenfold\". Attacks get grounded with the same rigor.", "show": ["me-c1-a1", "mn-a1"], "cls": [], "focus": ["mn-a1"]}, {"k": "ATTACK", "cap": "Strongest case c1 is false? a2: \"FarmBot's maker publishes an ROI analysis showing the robot pays for itself\". Attacks get grounded with the same rigor.", "show": ["me-c1-a2", "mn-a2"], "cls": [], "focus": ["mn-a2"]}, {"k": "LINCHPIN", "cap": "c7 is the leaf the whole claim leans on hardest. It gets the strictest sourcing in the run.", "show": [], "cls": [["mn-c7", "n-linch"]], "focus": ["mn-c7"]}, {"k": "ATTACH", "cap": "c2 <- s1 @ product pricing section near top of page  ::  \"$7,995.00\"", "show": ["mg-c2-s1"], "cls": [], "focus": ["mn-c2", "mc-s1"]}, {"k": "GRADE", "cap": "FETCH and read s1 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s1", "live"], ["mn-c2", "n-live"]], "focus": ["mc-s1"]}, {"k": "WORK-ACROSS", "cap": "s1 is tested against everything it could touch. re-tested against the inverse graph; same locators as prior run", "show": [], "cls": [], "focus": ["mc-s1"]}, {"k": "ATTACH", "cap": "c3 <- s1 @ Nominal machine dimensions section  ::  \"Width: Up to 1.5m (Genesis) or 3m (Genesis XL); Length: Up to 3m (Genesis) or 6m (Genesis XL)\"", "show": ["mg-c3-s1"], "cls": [["mn-c3", "n-live"]], "focus": ["mn-c3", "mc-s1"]}, {"k": "ATTACH", "cap": "c4 <- s5 @ Scaleable with more robots feature section  ::  \"We suggest the FD20 for fields between 20 and 30 hectares, depending on the crops grown\"", "show": ["mg-c4-s5"], "cls": [], "focus": ["mn-c4", "mc-s5"]}, {"k": "GRADE", "cap": "FETCH and read s5 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s5", "live"], ["mn-c4", "n-live"]], "focus": ["mc-s5"]}, {"k": "ATTACH", "cap": "c4 <- s6 @ [PRICE] ALERT section and main product header  ::  \"$60,000\"", "show": ["mg-c4-s6"], "cls": [], "focus": ["mn-c4", "mc-s6"]}, {"k": "GRADE", "cap": "FETCH and read s6 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s6", "live"], ["mn-c4", "n-live"]], "focus": ["mc-s6"]}, {"k": "ATTACH", "cap": "c5 <- s3 @ Wages & Employment Trends section, 2025 BLS wage data  ::  \"$17.15 hourly, $35,660 annual\"", "show": ["mg-c5-s3"], "cls": [], "focus": ["mn-c5", "mc-s3"]}, {"k": "GRADE", "cap": "FETCH and read s3 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s3", "live"], ["mn-c5", "n-live"]], "focus": ["mc-s3"]}, {"k": "WORK-ACROSS", "cap": "s3 is tested against everything it could touch. in the inverse run the LOW median wage supports the root instead of attacking it; direction flipped with the claim, evidence unchanged", "show": [], "cls": [], "focus": ["mc-s3"]}, {"k": "ATTACH", "cap": "c6 <- s4 @ Description section under main product heading  ::  \"With the JP5 you can quickly plant up to 10 rows with just two passes on a 30″ bed.\"", "show": ["mg-c6-s4"], "cls": [], "focus": ["mn-c6", "mc-s4"]}, {"k": "GRADE", "cap": "FETCH and read s4 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s4", "live"], ["mn-c6", "n-live"]], "focus": ["mc-s4"]}, {"k": "ATTACH", "cap": "c7 <- s7 @ Analyzing Direct Costs section  ::  \"the ROI period of FarmBot Express is under four years\"", "show": ["mg-c7-s7"], "cls": [], "focus": ["mn-c7", "mc-s7"]}, {"k": "GRADE", "cap": "FETCH and read s7 at the locator. Grade: LIVE, 2026-08-04.", "show": [], "cls": [["mc-s7", "live"], ["mn-c7", "n-live"]], "focus": ["mc-s7"]}, {"k": "WORK-ACROSS", "cap": "s7 is tested against everything it could touch. ACH rule, both directions in one source: the vendor ROI page grounds the ATTACK (payback claimed, down to 6 months for MAX) at one locator and the LINCHPIN (direct-cost payback under four years, i.e. years not one season, against retail produce at $0.50/cup, not hired labor) at another", "show": [], "cls": [], "focus": ["mc-s7"]}, {"k": "ATTACH", "cap": "a2 <- s7 @ Scaling to the MAX section  ::  \"FarmBot Express MAX could have a return on investment period that is around 6 months\"", "show": ["mg-a2-s7"], "cls": [["mn-a2", "n-live"]], "focus": ["mn-a2", "mc-s7"]}, {"k": "GRADE", "cap": "GRADE s2: WALLED. HTTP 403 via WebFetch and curl with browser UA (verified in prior run same day); refusal, not a dead citation; wage grounded via s3", "show": [], "cls": [["mc-s2", "walled"]], "focus": ["mc-s2"]}, {"k": "HOLE", "cap": "a1 cannot be grounded, and that is declared, not papered over: Two search sweeps on 2026-08-04 found no such product. The only garden-bed-scale seeder ($7,995, 18 sq m) is roughly two orders of magnitude off on coverage-adjusted cost, and field-scale machines ($60,000, 20-30 hectare design targets) are priced for plots 80 to 120 times larger than a quarter acre. The attack cannot be grounded; it is recorded here so the search is repeatable.", "show": [], "cls": [["mn-a1", "n-hole"]], "focus": ["mn-a1"]}, {"k": "CLOSE", "cap": "try_close walks the six-step rule: nothing floating, no hole on the need-chain, no source says otherwise, no attack standing, linchpin held. CLOSED. The verdict is settled before any prose exists.", "show": [], "cls": [["mn-c1", "n-eval"]], "focus": ["mn-c1"]}, {"k": "PLAN", "cap": "Passage p1 planned and bound to blk1. Objections and the linchpin always get their own passage.", "show": [], "cls": [], "focus": []}, {"k": "PLAN", "cap": "Passage p2 planned and bound to blk2. Objections and the linchpin always get their own passage.", "show": [], "cls": [], "focus": []}, {"k": "PLAN", "cap": "Passage p3 planned and bound to blk3. Objections and the linchpin always get their own passage.", "show": [], "cls": [], "focus": []}, {"k": "PLAN", "cap": "Passage p4 planned and bound to blk4. Objections and the linchpin always get their own passage.", "show": [], "cls": [], "focus": []}, {"k": "FILL", "cap": "Prose written into p1 (75 words). The writer writes; the graph waits.", "show": [], "cls": [], "focus": []}, {"k": "GATE", "cap": "p1 rejected: deliberate natural-prose probe: all 4 sentences UNMAPPED at threshold 0.6 despite carrying every sourced number. Failure modes: (1) synonym substitution (robot/seeder, runs/sells, farms/fields) defeats token overlap; (2) sentence fusion (one sentence expressing two claims) fails both claims individually. Gate forces receipt-shaped prose; calibration datum for FIXES item 9.", "show": [], "cls": [], "focus": []}, {"k": "FILL", "cap": "Prose written into p1 (94 words). The writer writes; the graph waits.", "show": [], "cls": [], "focus": []}, {"k": "ACCEPT", "cap": "p1 passes every layer of the check (6 checkable sentence(s) all traced to the graph).", "show": [], "cls": [], "focus": []}, {"k": "FILL", "cap": "Prose written into p2 (18 words). The writer writes; the graph waits.", "show": [], "cls": [], "focus": []}, {"k": "ACCEPT", "cap": "p2 passes every layer of the check (0 checkable sentence(s) all traced to the graph).", "show": [], "cls": [], "focus": []}, {"k": "FILL", "cap": "Prose written into p3 (21 words). The writer writes; the graph waits.", "show": [], "cls": [], "focus": []}, {"k": "ACCEPT", "cap": "p3 passes every layer of the check (1 checkable sentence(s) all traced to the graph).", "show": [], "cls": [], "focus": []}, {"k": "FILL", "cap": "Prose written into p4 (21 words). The writer writes; the graph waits.", "show": [], "cls": [], "focus": []}, {"k": "ACCEPT", "cap": "p4 passes every layer of the check (1 checkable sentence(s) all traced to the graph).", "show": [], "cls": [], "focus": []}, {"k": "VERDICT", "cap": "SUPPORTED · 6/6 premises live-grounded, linchpin holds.", "show": [], "cls": [], "focus": []}];
 const CG_AUTOPLAY = 1;
 
 async function copyText(ta, btn, label) {
@@ -214,7 +441,7 @@ async function copyText(ta, btn, label) {
 }
 const cb = document.getElementById('copybtn');
 if (cb) cb.addEventListener('click', () =>
-  copyText(document.getElementById('copytext'), cb, 'copy page as text'));
+  copyText(document.getElementById('copytext'), cb, cb.dataset.label || 'copy text'));
 document.querySelectorAll('.pcopy').forEach(btn =>
   btn.addEventListener('click', () =>
     copyText(document.getElementById(btn.dataset.target), btn, 'copy')));
@@ -244,18 +471,23 @@ if (map) {
         if (g.dataset.to === id) walk(g.dataset.from, par, s);
       });
     } else {
-      walk(id, par, s);
-      walk(id, kids, s);
+      const up = new Set(), down = new Set();
+      walk(id, par, up);
+      walk(id, kids, down);
+      up.forEach(x => s.add(x));
+      down.forEach(x => s.add(x));
     }
     grounds.forEach(g => { if (s.has(g.dataset.from)) s.add(g.dataset.to); });
     return s;
   }
   function apply(s) {
+    map.classList.add('has-hover');
     items.forEach(el => el.classList.toggle('dim', !s.has(el.dataset.id)));
     edges.forEach(e => e.classList.toggle('dim',
       !(s.has(e.dataset.from) && s.has(e.dataset.to))));
   }
   function clear() {
+    map.classList.remove('has-hover');
     items.forEach(el => el.classList.remove('dim'));
     edges.forEach(e => e.classList.remove('dim'));
   }
@@ -273,9 +505,9 @@ const rroot = document.getElementById('replayroot');
 if (typeof TIMELINE !== 'undefined' && map && rroot) {
   const T = TIMELINE;
   const rels = Array.from(map.querySelectorAll(
-    '[id^="mn-"],[id^="mc-"],[id^="me-"],[id^="mg-"]'));
+    '[id^="mn-"],[id^="mc-"],[id^="me-"],[id^="mg-"],[id^="md-"]'));
   const RSTRIP = ['live','walled','so','dead','n-live','n-hole','n-dead',
-                  'e-dead','n-linch'];
+                  'e-dead','n-linch','n-eval'];
   const capbar = document.getElementById('capbar');
   const rlog = document.getElementById('rlog');
   const rscrub = document.getElementById('rscrub');
@@ -285,15 +517,30 @@ if (typeof TIMELINE !== 'undefined' && map && rroot) {
   let ri = -1, rt = null;
   const escd = s => { const d = document.createElement('div');
     d.textContent = s; return d.innerHTML; };
-  function hud(st) {
+  function capTone(st) {
+    if (st.k === 'BROKEN' || st.k === 'HOLE' || st.k === 'GATE'
+        || (st.k === 'VERDICT' && st.cap.startsWith('REFUTED'))) return 'cap-bad';
+    if (st.k === 'CLOSE' || st.k === 'ACCEPT'
+        || (st.k === 'VERDICT' && st.cap.startsWith('SUPPORTED'))) return 'cap-ok';
+    if (st.k === 'COMPUTE') return 'cap-drv';
+    if (st.k === 'ATTACK' || st.k === 'VERDICT') return 'cap-mid';
+    return '';
+  }
+  function drawCap(st) {
+    const pct = T.length ? Math.round(((ri + 1) / T.length) * 100) : 100;
+    capbar.className = 'capbar ' + capTone(st);
+    capbar.innerHTML =
+      '<div class="cap-head"><span class="ek">' + escd(st.k) + '</span>' +
+      '<span class="ecnt">' + (ri + 1) + ' / ' + T.length + '</span></div>' +
+      '<div class="ecap">' + escd(st.cap) + '</div>' +
+      '<div class="cprog" style="width:' + pct + '%"></div>';
+  }
+  function hud(st, instant) {
     rscrub.value = ri;
     rstep.textContent = (ri + 1) + ' / ' + T.length;
+    if (instant) { drawCap(st); return; }
     capbar.classList.add('capfade');
-    setTimeout(() => {
-      capbar.innerHTML = '<span class="ek">' + st.k + '</span>' +
-        escd(st.cap);
-      capbar.classList.remove('capfade');
-    }, 150);
+    setTimeout(() => { drawCap(st); }, 120);
   }
   function paint(st) {
     st.show.forEach(id => { const el = document.getElementById(id);
@@ -310,7 +557,7 @@ if (typeof TIMELINE !== 'undefined' && map && rroot) {
   function forward() {
     if (ri >= T.length - 1) return false;
     ri++;
-    paint(T[ri]); focusNow(T[ri]); hud(T[ri]);
+    paint(T[ri]); focusNow(T[ri]); hud(T[ri], false);
     rlog.scrollTo({ top: rlog.scrollHeight, behavior: 'smooth' });
     return true;
   }
@@ -322,7 +569,7 @@ if (typeof TIMELINE !== 'undefined' && map && rroot) {
     rlog.innerHTML = '';
     ri = -1;
     for (let s = 0; s <= n; s++) { ri = s; paint(T[s]); }
-    if (n >= 0) { focusNow(T[n]); hud(T[n]); }
+    if (n >= 0) { focusNow(T[n]); hud(T[n], true); }
     map.getBoundingClientRect();
     map.classList.remove('noanim');
     rlog.scrollTop = rlog.scrollHeight;

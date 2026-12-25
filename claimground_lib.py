@@ -2099,11 +2099,11 @@ _MAP_LIGHT_CSS = """
 """
 
 
-def _replay_steps(state):
+def _replay_steps(state, compact=False):
     """Timeline of the run for the animated replay: the pipeline's
     canonical order (intake, register, decompose, ground, close, compose)
-    enriched with the trail's own notes where they exist. An ordered
-    reconstruction of how the run thought, from its permanent record."""
+    enriched with the trail's own notes where they exist. Pass compact=True
+    for crisp 1-2 line headlines tuned for mobile viewing."""
     steps = []
 
     def S(kind, cap, show=(), cls=(), focus=()):
@@ -2114,13 +2114,21 @@ def _replay_steps(state):
         S("VERDICT", verdict(state))
         return steps
     root = state["nodes"][0]
-    S("INTAKE", 'One falsifiable sentence: "%s". A reader can disagree; '
-      'the run may now begin.' % root["text"],
-      show=["mn-" + root["id"]], focus=["mn-" + root["id"]])
+    if compact:
+        S("INTAKE", 'Hypothesis: "%s"' % _clip_line(root["text"], 110),
+          show=["mn-" + root["id"]], focus=["mn-" + root["id"]])
+    else:
+        S("INTAKE", 'One falsifiable sentence: "%s". A reader can disagree; '
+          'the run may now begin.' % root["text"],
+          show=["mn-" + root["id"]], focus=["mn-" + root["id"]])
     for s in state["sources"]:
-        S("REGISTER", "%s: %s. Guess at what it might bear on: %s. "
-          "Nothing trusted yet." % (s["id"], s["ref"], s.get("bears_on", "")),
-          show=["mc-" + s["id"]], focus=["mc-" + s["id"]])
+        if compact:
+            cap = "Registered %s: %s (ungraded)" % (
+                s["id"], _short_source_ref(s["ref"], max_chars=46))
+        else:
+            cap = ("%s: %s. Guess at what it might bear on: %s. "
+                   "Nothing trusted yet." % (s["id"], s["ref"], s.get("bears_on", "")))
+        S("REGISTER", cap, show=["mc-" + s["id"]], focus=["mc-" + s["id"]])
     queue, seen = [root["id"]], {root["id"]}
     while queue:
         c = queue.pop(0)
@@ -2129,23 +2137,31 @@ def _replay_steps(state):
                 continue
             seen.add(k)
             queue.append(k)
-            S("DECOMPOSE", 'What must be true for %s to hold? %s: "%s"'
-              % (c, k, node(state, k)["text"]),
+            ktext = node(state, k)["text"]
+            cap = ('%s needs %s: "%s"' % (c, k, _clip_line(ktext, 92))
+                   if compact else
+                   'What must be true for %s to hold? %s: "%s"' % (c, k, ktext))
+            S("DECOMPOSE", cap,
               show=["me-%s-%s" % (c, k), "mn-" + k], focus=["mn-" + k])
         for a in attackers_of(state, c):
             if a in seen:
                 continue
             seen.add(a)
             queue.append(a)
-            S("ATTACK", 'Strongest case %s is false? %s: "%s". Attacks '
-              'get grounded with the same rigor.'
-              % (c, a, node(state, a)["text"]),
+            atext = node(state, a)["text"]
+            cap = ('Objection %s vs %s: "%s"' % (a, c, _clip_line(atext, 88))
+                   if compact else
+                   'Strongest case %s is false? %s: "%s". Attacks '
+                   'get grounded with the same rigor.' % (c, a, atext))
+            S("ATTACK", cap,
               show=["me-%s-%s" % (c, a), "mn-" + a], focus=["mn-" + a])
     if state["linchpin"]:
         lp = state["linchpin"][-1]
-        S("LINCHPIN", "%s is the leaf the whole claim leans on hardest. "
-          "It gets the strictest sourcing in the run." % lp,
-          cls=[["mn-" + lp, "n-linch"]], focus=["mn-" + lp])
+        cap = ("%s marked LINCHPIN (load-bearing premise)." % lp
+               if compact else
+               "%s is the leaf the whole claim leans on hardest. "
+               "It gets the strictest sourcing in the run." % lp)
+        S("LINCHPIN", cap, cls=[["mn-" + lp, "n-linch"]], focus=["mn-" + lp])
     gmap = {"LIVE": "live", "WALLED": "walled",
             "SAYS_OTHERWISE": "so", "DEAD": "dead"}
     wa = [dict(t) for t in state["trail"] if t.get("event") == "work_across"]
@@ -2155,9 +2171,14 @@ def _replay_steps(state):
             continue
         cid, sid = e["claim"], e["source"]
         sources_of.setdefault(sid, []).append(cid)
-        cap = "%s <- %s @ %s" % (cid, sid, e["locator"])
-        if e.get("quote"):
-            cap += '  ::  "%s"' % e["quote"]
+        if compact:
+            cap = "%s <- %s @ %s" % (cid, sid, _clip_line(e["locator"], 42))
+            if e.get("quote"):
+                cap += ' · "%s"' % _clip_line(e["quote"], 58)
+        else:
+            cap = "%s <- %s @ %s" % (cid, sid, e["locator"])
+            if e.get("quote"):
+                cap += '  ::  "%s"' % e["quote"]
         cls = []
         if sid in graded and latest_grade(state, sid, cid) == "LIVE":
             cls.append(["mn-" + cid, "n-live"])
@@ -2168,10 +2189,16 @@ def _replay_steps(state):
             graded.add(sid)
             rec = latest_grade_rec(state, sid)
             g = rec.get("grade", "ungraded")
-            cap = "FETCH and read %s at the locator. Grade: %s%s." \
-                % (sid, g, (", " + rec["date"]) if rec.get("date") else "")
-            if rec.get("note"):
-                cap += " " + rec["note"]
+            if compact:
+                cap = "Graded %s: %s%s" % (
+                    sid, g, (" (%s)" % rec["date"]) if rec.get("date") else "")
+                if rec.get("note"):
+                    cap += " · " + _clip_line(rec["note"], 64)
+            else:
+                cap = "FETCH and read %s at the locator. Grade: %s%s." \
+                    % (sid, g, (", " + rec["date"]) if rec.get("date") else "")
+                if rec.get("note"):
+                    cap += " " + rec["note"]
             cls = [["mc-" + sid, gmap.get(g, "dead")]]
             cls += [["mn-" + x, "n-live"] for x in sources_of[sid]
                     if latest_grade(state, sid, x) == "LIVE"]
@@ -2179,19 +2206,27 @@ def _replay_steps(state):
         for t in wa:
             if t.get("source") == sid and not t.get("_used"):
                 t["_used"] = True
-                S("WORK-ACROSS", "%s is tested against everything it "
-                  "could touch. %s" % (sid, t.get("note", "")),
-                  focus=["mc-" + sid])
+                note = t.get("note", "")
+                cap = ("Checked %s across graph: %s" % (sid, _clip_line(note, 78))
+                       if compact else
+                       "%s is tested against everything it could touch. %s"
+                       % (sid, note))
+                S("WORK-ACROSS", cap, focus=["mc-" + sid])
     for s in state["sources"]:
         if s["id"] not in graded and latest_grade_rec(state, s["id"]):
             rec = latest_grade_rec(state, s["id"])
             g = rec.get("grade", "ungraded")
-            cap = "GRADE %s: %s. %s" % (s["id"], g, rec.get("note", ""))
+            note = _clip_line(rec.get("note", ""), 64) if compact else rec.get("note", "")
+            cap = ("Graded %s: %s%s" % (s["id"], g, (" · " + note) if note else "")
+                   if compact else "GRADE %s: %s. %s" % (s["id"], g, note))
             S("GRADE", cap, cls=[["mc-" + s["id"], gmap.get(g, "dead")]],
               focus=["mc-" + s["id"]])
     for h in state["holes"]:
-        S("HOLE", "%s cannot be grounded, and that is declared, not "
-          "papered over: %s" % (h["claim"], h["why"]),
+        cap = ("%s declared HOLE: %s" % (h["claim"], _clip_line(h["why"], 82))
+               if compact else
+               "%s cannot be grounded, and that is declared, not "
+               "papered over: %s" % (h["claim"], h["why"]))
+        S("HOLE", cap,
           cls=[["mn-" + h["claim"], "n-hole"]], focus=["mn-" + h["claim"]])
     for n in state["nodes"]:
         if n.get("kind") != "computed":
@@ -2202,8 +2237,11 @@ def _replay_steps(state):
         has_expr, val, err = computed_eval(state, cid)
         ev = (" -> ERROR: %s" % err if err is not None
               else " -> %s" % val) if has_expr else ""
-        cap = "%s derived from %s: %s%s" % (
-            cid, ", ".join(inputs), deriv.get("formula", ""), ev)
+        cap = ("%s (%s): %s%s" % (
+            cid, ", ".join(inputs), _clip_line(deriv.get("formula", ""), 60), ev)
+               if compact else
+               "%s derived from %s: %s%s" % (
+            cid, ", ".join(inputs), deriv.get("formula", ""), ev))
         show = ["md-%s-%s" % (cid, inp) for inp in inputs]
         cls = [["mn-" + cid, "n-eval"]]
         if _live_grounded(state, cid):
@@ -2212,10 +2250,13 @@ def _replay_steps(state):
           focus=["mn-" + cid] + ["mn-" + inp for inp in inputs])
     res = try_close(state)
     if res[0] == "CLOSED":
-        S("CLOSE", "try_close walks the six-step rule: nothing floating, "
-          "no hole on the need-chain, no source says otherwise, no attack "
-          "standing, linchpin held. CLOSED. The verdict is settled before "
-          "any prose exists.",
+        cap = ("CLOSED: all premises grounded, objections answered, linchpin holds."
+               if compact else
+               "try_close walks the six-step rule: nothing floating, "
+               "no hole on the need-chain, no source says otherwise, no attack "
+               "standing, linchpin held. CLOSED. The verdict is settled before "
+               "any prose exists.")
+        S("CLOSE", cap,
           cls=[["mn-" + root["id"], "n-eval"]], focus=["mn-" + root["id"]])
     elif res[0] == "BROKEN":
         need_par = {e["dst"]: e["src"] for e in state["edges"]
@@ -2227,26 +2268,49 @@ def _replay_steps(state):
                     ["mn-" + need_par[cur], "n-dead"]]
             seen_dead.add(need_par[cur])
             cur = need_par[cur]
-        S("BROKEN", "try_close: BROKEN(%s, %s). The run ends here, before "
-          "any prose. A dead claim costs research, never a manuscript."
-          % (res[1], res[2]), cls=cls, focus=["mn-" + res[1]])
+        cap = ("BROKEN at %s (%s). Stopped before any prose." % (res[1], res[2])
+               if compact else
+               "try_close: BROKEN(%s, %s). The run ends here, before "
+               "any prose. A dead claim costs research, never a manuscript."
+               % (res[1], res[2]))
+        S("BROKEN", cap, cls=cls, focus=["mn-" + res[1]])
     for t in state["trail"]:
         ev = t.get("event")
         if ev == "materialize":
-            S("PLAN", "Passage %s planned and bound to %s. Objections and "
-              "the linchpin always get their own passage."
-              % (t["spec"], t["address"]))
+            cap = ("Planned passage %s (%s)." % (t["spec"], t["address"])
+                   if compact else
+                   "Passage %s planned and bound to %s. Objections and "
+                   "the linchpin always get their own passage."
+                   % (t["spec"], t["address"]))
+            S("PLAN", cap)
         elif ev == "fill":
-            S("FILL", "Prose written into %s (%s words). The writer writes; "
-              "the graph waits." % (t["spec"], t.get("words", "?")))
+            cap = ("Drafted %s (%s words)." % (t["spec"], t.get("words", "?"))
+                   if compact else
+                   "Prose written into %s (%s words). The writer writes; "
+                   "the graph waits." % (t["spec"], t.get("words", "?")))
+            S("FILL", cap)
         elif ev == "check_failed":
             S("GATE", "%s rejected: %s"
-              % (t.get("spec", "?"), t.get("note", "named failures; redo")))
+              % (t.get("spec", "?"),
+                 _clip_line(t.get("note", "named failures; redo"), 84) if compact
+                 else t.get("note", "named failures; redo")))
         elif ev == "spec_done":
-            S("ACCEPT", "%s passes every layer of the check "
-              "(%s checkable sentence(s) all traced to the graph)."
-              % (t["spec"], t.get("extracted", "?")))
-    S("VERDICT", verdict(state))
+            cap = ("%s passed all 5 check layers (%s sentence(s) traced)."
+                   % (t["spec"], t.get("extracted", "?"))
+                   if compact else
+                   "%s passes every layer of the check "
+                   "(%s checkable sentence(s) all traced to the graph)."
+                   % (t["spec"], t.get("extracted", "?")))
+            S("ACCEPT", cap)
+    v = verdict(state)
+    if v.startswith("SUPPORTED"):
+        n_kids = len(need_children(state, root["id"]))
+        vcap = "%s · %d/%d premises live-grounded, linchpin holds." % (v, n_kids, n_kids)
+    elif v.startswith("REFUTED"):
+        vcap = "%s · Graph broke in phase 1 before any prose." % v
+    else:
+        vcap = "%s · Burden of proof is not yet settled." % v
+    S("VERDICT", vcap)
     return steps
 
 
@@ -2264,15 +2328,15 @@ _REPLAY_EXTRA_CSS = """
 .rmain.compact .rhead .chip { font-size:11.5px; padding:3px 11px; max-width:none; }
 .rmain.compact .rtitle { display:none; }
 .rmain.compact .capbar { font-size:14.5px; line-height:1.42; padding:11px 14px 14px;
-  min-height:84px; }
+  min-height:76px; }
 .rmain.compact .capbar .ek { font-size:11px; }
 .rmain.compact .capbar .ecnt { font-size:11.5px; }
 .rmain.compact .mapwrap { padding:10px 6px 8px; }
 .rmain.compact .mapwrap svg { min-width:0; width:100%; }
 .framemode .replaybar, .framemode #rlog { display:none; }
 body:has(.framemode) .rmain { padding:14px 16px 16px; }
-.framemode .capbar { min-height:86px; }
-.rmain.compact .framemode .capbar { min-height:96px; }
+.framemode .capbar { min-height:80px; }
+.rmain.compact .framemode .capbar { min-height:78px; }
 .framemode .mapwrap { box-shadow:none; }
 """
 
@@ -2302,7 +2366,7 @@ def to_replay(state, compact=False):
     root = state["nodes"][0] if state["nodes"] else {"text": "(empty)"}
     v = verdict(state)
     vclass = v.split("(")[0]
-    steps = _replay_steps(state)
+    steps = _replay_steps(state, compact=compact)
     timeline = json.dumps(steps, ensure_ascii=False).replace("</", "<\\/")
     rmax = (width + 32) if compact else max(width + 64, 640)
     mcls = "rmain compact" if compact else "rmain"
@@ -2451,7 +2515,7 @@ def export_gif(state, out_gif, width_cap=1600, compact=False):
                    "crop, not shrink." % (win_w, width_cap))
         win_w = width_cap
     win_h = max(height + (190 if compact else 230), 360)
-    steps = _replay_steps(state)
+    steps = _replay_steps(state, compact=compact)
     tmp = Path(tempfile.mkdtemp(prefix="cg-gif-"))
     try:
         page = tmp / "replay.html"
