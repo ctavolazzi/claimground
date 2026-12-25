@@ -811,191 +811,296 @@ def validate(state):
 # =====================================================================
 
 _CSS = """
-:root { --ink:#26211c; --paper:#faf8f3; --card:#ffffff; --line:#d8cdb8;
-  --muted:#7a6b5d; --accent:#e07b3c; --ok:#0d9488; --bad:#c2410c;
-  --mid:#d97706; --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,monospace; }
+:root {
+  --ink:#1f1b16; --ink2:#463e35; --paper:#f6f3ec; --card:#fffdf9;
+  --surface:#efeae0; --line:#dfd7c7; --muted:#786c5e;
+  --accent:#c85a1e; --accent-soft:rgba(200,90,30,.10);
+  --ok:#0f766e; --ok-soft:rgba(15,118,110,.10);
+  --bad:#b91c1c; --bad-soft:rgba(185,28,28,.09);
+  --mid:#b45309; --mid-soft:rgba(180,83,9,.10);
+  --drv:#4338ca; --drv-soft:rgba(67,56,202,.10);
+  --shadow:0 1px 2px rgba(31,27,22,.05), 0 6px 18px rgba(31,27,22,.04);
+  --sans:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
 @media (prefers-color-scheme: dark) {
-  :root { --ink:#e8e2d6; --paper:#191613; --card:#211d19; --line:#3c352c;
-    --muted:#a2937f; } }
+  :root {
+    --ink:#ede7dc; --ink2:#c7bfb1; --paper:#141210; --card:#1d1a16;
+    --surface:#25211c; --line:#342e26; --muted:#9a8e7d;
+    --accent:#ea7b3c; --accent-soft:rgba(234,123,60,.16);
+    --ok:#2dd4bf; --ok-soft:rgba(45,212,191,.14);
+    --bad:#f87171; --bad-soft:rgba(248,113,113,.15);
+    --mid:#fbbf24; --mid-soft:rgba(251,191,36,.14);
+    --drv:#818cf8; --drv-soft:rgba(129,140,248,.16);
+    --shadow:0 1px 3px rgba(0,0,0,.35), 0 8px 24px rgba(0,0,0,.25);
+  }
+}
 * { box-sizing:border-box; }
 html { scroll-behavior:smooth; }
 body { margin:0; background:var(--paper); color:var(--ink);
-  font:16px/1.65 system-ui,-apple-system,Segoe UI,sans-serif; }
+  font:15.5px/1.68 var(--sans); -webkit-font-smoothing:antialiased; }
 header.top { position:sticky; top:0; display:flex; align-items:center;
-  flex-wrap:wrap; gap:8px 12px; padding:10px 20px; background:var(--paper);
-  border-bottom:2px solid var(--line); z-index:5; }
-.brand { font-family:var(--mono); font-weight:700; letter-spacing:.12em;
-  font-size:13px; }
-nav.toc { display:flex; gap:12px; flex-wrap:wrap; font:600 11px var(--mono); }
+  flex-wrap:wrap; gap:8px 14px; padding:11px 24px;
+  background:color-mix(in srgb, var(--paper) 92%, transparent);
+  backdrop-filter:blur(10px); border-bottom:1px solid var(--line); z-index:10; }
+.brand { font-family:var(--mono); font-weight:800; letter-spacing:.14em;
+  font-size:12.5px; color:var(--ink); }
+nav.toc { display:flex; gap:14px; flex-wrap:wrap; font:600 11px var(--mono); }
 nav.toc a { color:var(--muted); text-decoration:none;
-  text-transform:uppercase; letter-spacing:.06em; }
+  text-transform:uppercase; letter-spacing:.07em; padding:2px 0; }
 nav.toc a:hover { color:var(--accent); }
-.chip { font-family:var(--mono); font-size:12px; font-weight:700;
-  padding:3px 10px; border-radius:999px; color:#fff; }
+.chip { font-family:var(--mono); font-size:11.5px; font-weight:700;
+  padding:3px 11px; border-radius:999px; color:#fff; letter-spacing:.02em; }
 .chip.SUPPORTED { background:var(--ok); }
 .chip.REFUTED { background:var(--bad); }
 .chip.UNDECIDED { background:var(--mid); }
-#copybtn { margin-left:auto; font:600 13px system-ui; padding:6px 14px;
-  border:2px solid var(--ink); background:var(--card); color:var(--ink);
-  border-radius:6px; cursor:pointer; }
+#copybtn { margin-left:auto; font:600 12.5px var(--sans); padding:6px 14px;
+  border:1.5px solid var(--line); background:var(--card); color:var(--ink);
+  border-radius:8px; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,.04);
+  transition:border-color .15s, color .15s; }
 #copybtn:hover { border-color:var(--accent); color:var(--accent); }
-main { max-width:76ch; margin:0 auto; padding:28px 20px 80px; }
-h1 { font-size:26px; line-height:1.3; margin:8px 0 4px; }
-h2 { font-size:15px; letter-spacing:.1em; text-transform:uppercase;
-  color:var(--muted); border-bottom:1px solid var(--line);
-  padding-bottom:4px; margin:36px 0 14px; }
-h3 { font-size:14px; font-family:var(--mono); margin:18px 0 6px; }
-.meta { color:var(--muted); font-size:13px; font-family:var(--mono); }
-.stats { display:flex; flex-wrap:wrap; gap:10px; margin:16px 0 0; }
+main { max-width:78ch; margin:0 auto; padding:34px 22px 88px; }
+h1 { font-size:29px; line-height:1.22; letter-spacing:-.02em;
+  margin:8px 0 8px; font-weight:750; }
+h2 { font-size:12px; font-family:var(--mono); font-weight:700;
+  letter-spacing:.12em; text-transform:uppercase; color:var(--muted);
+  border-bottom:1px solid var(--line); padding-bottom:6px; margin:42px 0 16px; }
+h3 { font-size:12.5px; font-family:var(--mono); color:var(--muted);
+  letter-spacing:.04em; margin:0 0 8px; }
+.meta { color:var(--muted); font-size:12.5px; font-family:var(--mono); }
+.stats { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr));
+  gap:10px; margin:20px 0 0; }
+@media (max-width: 560px) { .stats { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 .stat { background:var(--card); border:1px solid var(--line);
-  border-radius:6px; padding:6px 12px; min-width:88px; }
-.stat b { display:block; font:700 15px var(--mono); }
-.stat span { font:10.5px var(--mono); color:var(--muted);
-  text-transform:uppercase; letter-spacing:.05em; }
-.verdict-line { font-size:18px; font-weight:600; }
+  border-radius:10px; padding:10px 14px; box-shadow:var(--shadow); }
+.stat b { display:block; font:700 14px var(--mono); color:var(--ink); }
+.stat span { display:block; margin-top:2px; font:600 10px var(--mono);
+  color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+.verdict-card { background:var(--card); border:1px solid var(--line);
+  border-left:5px solid var(--mid); border-radius:10px; padding:16px 20px;
+  box-shadow:var(--shadow); }
+.verdict-card.SUPPORTED { border-left-color:var(--ok);
+  background:linear-gradient(90deg, var(--ok-soft), var(--card) 38%); }
+.verdict-card.REFUTED { border-left-color:var(--bad);
+  background:linear-gradient(90deg, var(--bad-soft), var(--card) 38%); }
+.verdict-card.UNDECIDED { border-left-color:var(--mid);
+  background:linear-gradient(90deg, var(--mid-soft), var(--card) 38%); }
+.verdict-line { font:700 19px/1.3 var(--mono); margin:0 0 6px; }
+.verdict-card p { margin:6px 0; color:var(--ink2); }
+.verdict-card .rwatch-link { display:inline-flex; align-items:center; gap:6px;
+  margin-top:8px; font:600 12px var(--mono); text-decoration:none;
+  color:var(--accent); padding:4px 10px; border-radius:6px;
+  background:var(--accent-soft); }
+.verdict-card .rwatch-link:hover { filter:brightness(.94); }
 article.passage { position:relative; background:var(--card);
-  border:1px solid var(--line);
-  border-left:4px solid var(--accent); border-radius:6px;
-  padding:4px 16px 10px; margin:12px 0; }
-.pcopy { position:absolute; top:10px; right:12px; font:600 11px var(--mono);
-  padding:3px 9px; border:1px solid var(--line); background:var(--paper);
-  color:var(--muted); border-radius:5px; cursor:pointer; }
+  border:1px solid var(--line); border-left:4px solid var(--accent);
+  border-radius:10px; padding:14px 18px 14px; margin:14px 0;
+  box-shadow:var(--shadow); }
+article.passage p { margin:8px 0; color:var(--ink); }
+.pcopy { position:absolute; top:12px; right:14px; font:600 11px var(--mono);
+  padding:3px 10px; border:1px solid var(--line); background:var(--paper);
+  color:var(--muted); border-radius:6px; cursor:pointer; }
 .pcopy:hover { color:var(--accent); border-color:var(--accent); }
 article.passage.objection { border-left-color:var(--mid); }
 article.passage.linchpin { border-left-color:var(--ok); }
 ul.tree { list-style:none; padding-left:0; }
 ul.tree ul { list-style:none; padding-left:22px;
-  border-left:1px solid var(--line); margin:4px 0 4px 6px; }
-ul.tree li { margin:9px 0; }
-.claim-line { border-radius:4px; }
-.badge-row { display:flex; flex-wrap:wrap; gap:4px; margin:4px 0 0 2px; }
-.cid { font-family:var(--mono); font-size:12px; color:var(--muted); }
-.badge { font-family:var(--mono); font-size:11px; padding:1px 7px;
-  border-radius:4px; border:1px solid var(--line);
-  white-space:nowrap; }
+  border-left:1.5px solid var(--line); margin:6px 0 6px 8px; }
+ul.tree li { margin:10px 0; }
+.claim-line { border-radius:6px; padding:2px 4px; }
+.badge-row { display:flex; flex-wrap:wrap; gap:5px; margin:5px 0 0 4px; }
+.cid { font-family:var(--mono); font-size:11.5px; font-weight:700;
+  color:var(--muted); margin-right:4px; }
+.badge { font-family:var(--mono); font-size:10.5px; font-weight:600;
+  padding:2px 8px; border-radius:5px; border:1px solid var(--line);
+  background:var(--card); white-space:nowrap; }
 a.badge { text-decoration:none; }
+a.badge:hover { filter:brightness(.95); }
 .badge-row .badge { margin-left:0; }
-.badge.live { color:var(--ok); border-color:var(--ok); }
-.badge.dead { color:var(--muted); }
-.badge.so, .badge.hole { color:var(--bad); border-color:var(--bad); }
-.badge.walled { color:var(--mid); border-color:var(--mid); }
-.badge.computed { color:var(--accent); border-color:var(--accent); }
-.receipts { margin-top:8px; padding-top:8px; border-top:1px dashed var(--line);
-  font:11.5px/1.7 var(--mono); color:var(--muted); }
+.badge.live { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 45%, transparent);
+  background:var(--ok-soft); }
+.badge.dead { color:var(--muted); background:var(--surface); }
+.badge.so, .badge.hole { color:var(--bad);
+  border-color:color-mix(in srgb, var(--bad) 45%, transparent);
+  background:var(--bad-soft); }
+.badge.walled { color:var(--mid);
+  border-color:color-mix(in srgb, var(--mid) 45%, transparent);
+  background:var(--mid-soft); }
+.badge.computed { color:var(--drv);
+  border-color:color-mix(in srgb, var(--drv) 45%, transparent);
+  background:var(--drv-soft); }
+.receipts { margin-top:10px; padding-top:9px; border-top:1px dashed var(--line);
+  font:11.5px/1.75 var(--mono); color:var(--muted); }
 .receipts b { color:var(--ink); font-weight:600; }
 .receipts a { color:inherit; text-decoration:none;
   border-bottom:1px dotted var(--muted); }
 .receipts a:hover { color:var(--accent); border-color:var(--accent); }
-.gdate { font:11px var(--mono); color:var(--muted); display:block; }
-tr:target td { background:rgba(224,123,60,.14); }
-li:target > .claim-line { background:rgba(224,123,60,.14); }
+.gdate { font:11px var(--mono); color:var(--muted); display:block; margin-top:2px; }
+tr:target td { background:var(--accent-soft); }
+li:target > .claim-line { background:var(--accent-soft); }
 :target { scroll-margin-top:80px; }
-.mapwrap { overflow-x:auto; margin:8px 0 4px; position:relative;
-  left:50%; transform:translateX(-50%); width:min(96vw, 1500px); }
+.mapwrap { overflow-x:auto; margin:12px 0 8px; position:relative;
+  left:50%; transform:translateX(-50%); width:min(96vw, 1220px);
+  background:var(--card); border:1px solid var(--line); border-radius:14px;
+  padding:14px 10px 10px; box-shadow:var(--shadow); }
 .mapwrap svg { display:block; margin:0 auto; height:auto;
-  font-family:var(--mono); }
-.map-legend { display:flex; flex-wrap:wrap; gap:14px; margin:2px 0 18px;
+  font-family:var(--sans); }
+.map-legend { display:flex; flex-wrap:wrap; gap:10px 16px; margin:8px 0 22px;
+  padding:8px 12px; background:var(--surface); border-radius:8px;
   font:11px var(--mono); color:var(--muted); }
-.map-legend span { display:inline-flex; align-items:center; gap:5px; }
+.map-legend span { display:inline-flex; align-items:center; gap:6px; }
 .lg { display:inline-block; width:18px; height:0;
-  border-top:2px solid var(--line); }
+  border-top:2px solid var(--muted); }
 .lg.atk { border-top-style:dashed; border-top-color:var(--mid); }
-.lg.drv { border-top-style:dashed; border-top-color:var(--accent); }
+.lg.drv { border-top-style:dashed; border-top-color:var(--drv); }
 .lg.grd { border-top-style:dotted; border-top-color:var(--ok); }
 .lgbox { display:inline-block; width:11px; height:11px; border-radius:3px;
-  background:var(--card); border:1.5px solid var(--ok); }
+  background:var(--card); border:2px solid var(--ok); }
 .lgbox.hole { border-color:var(--bad); border-style:dashed; }
 .lgbox.root { border-color:var(--accent); }
-svg .node rect { fill:var(--card); stroke:var(--line); stroke-width:1.3; }
-svg .n-live rect { stroke:var(--ok); }
-svg .n-hole rect { stroke:var(--bad); stroke-dasharray:5 3; }
-svg .n-attack rect { stroke:var(--mid); }
-svg .n-linch rect { stroke-width:2.6; }
-svg .n-root rect { stroke:var(--accent); stroke-width:2; }
-svg text { fill:var(--ink); font-size:12.5px; }
-svg .nid { fill:var(--muted); font-weight:700; font-size:11px; }
-svg .e-need { fill:none; stroke:var(--line); stroke-width:1.5; }
-svg .e-attack { fill:none; stroke:var(--mid); stroke-width:1.8;
-  stroke-dasharray:6 4; }
-svg .e-derive { fill:none; stroke:var(--accent); stroke-width:1.4;
-  stroke-dasharray:3 3; opacity:.8; }
-svg .e-ground { fill:none; stroke-width:1.2; stroke-dasharray:2 4;
-  opacity:.6; }
+svg .card-bg { fill:var(--card); stroke:var(--line); stroke-width:1.1; }
+svg .card-bar { fill:var(--line); }
+svg .n-live .card-bg { stroke:color-mix(in srgb, var(--ok) 45%, var(--line)); }
+svg .n-live .card-bar { fill:var(--ok); }
+svg .n-root .card-bg { stroke:var(--accent); stroke-width:1.6;
+  fill:color-mix(in srgb, var(--accent) 5%, var(--card)); }
+svg .n-root .card-bar { fill:var(--accent); }
+svg .n-attack .card-bg { stroke:color-mix(in srgb, var(--mid) 55%, var(--line));
+  fill:color-mix(in srgb, var(--mid) 4%, var(--card)); }
+svg .n-attack .card-bar { fill:var(--mid); }
+svg .n-computed .card-bg { stroke:color-mix(in srgb, var(--drv) 50%, var(--line));
+  fill:color-mix(in srgb, var(--drv) 4%, var(--card)); }
+svg .n-computed .card-bar { fill:var(--drv); }
+svg .n-linch .card-bg { stroke-width:2; }
+svg .n-hole .card-bg { stroke:var(--bad); stroke-dasharray:5 3;
+  fill:color-mix(in srgb, var(--bad) 5%, var(--card)); }
+svg .n-hole .card-bar { fill:var(--bad); }
+svg .n-dead .card-bg { stroke:var(--bad); stroke-width:2.2;
+  fill:color-mix(in srgb, var(--bad) 7%, var(--card)); }
+svg .n-dead .card-bar { fill:var(--bad); }
+svg .ctext { fill:var(--ink); font-family:var(--sans); font-size:11.8px;
+  font-weight:450; }
+svg .nid { fill:var(--muted); font-family:var(--mono); font-weight:700;
+  font-size:11px; }
+svg .pill-bg { fill:var(--surface); }
+svg .pill-tx { font-family:var(--mono); font-size:8.5px; font-weight:700;
+  letter-spacing:.04em; fill:var(--muted); }
+svg .pill-linch .pill-bg { fill:var(--ok-soft); }
+svg .pill-linch .pill-tx { fill:var(--ok); }
+svg .pill-attack .pill-bg { fill:var(--mid-soft); }
+svg .pill-attack .pill-tx { fill:var(--mid); }
+svg .pill-computed .pill-bg { fill:var(--drv-soft); }
+svg .pill-computed .pill-tx { fill:var(--drv); }
+svg .pill-dead .pill-bg, svg .pill-hole .pill-bg { fill:var(--bad-soft); }
+svg .pill-dead .pill-tx, svg .pill-hole .pill-tx { fill:var(--bad); }
+svg .e-need { fill:none; stroke:color-mix(in srgb, var(--muted) 45%, var(--line));
+  stroke-width:1.6; stroke-linecap:round; }
+svg .e-attack { fill:none; stroke:var(--mid); stroke-width:1.7;
+  stroke-dasharray:6 4; stroke-linecap:round; }
+svg .e-derive { fill:none; stroke:var(--drv); stroke-width:1.6;
+  stroke-dasharray:4 3; opacity:.85; stroke-linecap:round; }
+svg .e-ground { fill:none; stroke-width:1.25; stroke-dasharray:2 4;
+  opacity:.42; stroke-linecap:round; }
 svg .g-live { stroke:var(--ok); }
-svg .g-so { stroke:var(--bad); }
+svg .g-so { stroke:var(--bad); opacity:.85; stroke-width:1.7; }
 svg .g-mid { stroke:var(--muted); }
-svg .n-dead rect { stroke:var(--bad); stroke-width:2.6; }
-svg .e-dead { stroke:var(--bad); stroke-width:2.2; opacity:1; }
-.mapwrap a[data-id] { transition:opacity .3s ease; }
-.mapwrap .dim { opacity:.14; }
+svg .e-dead { stroke:var(--bad); stroke-width:2.4; opacity:1; }
+svg .shelf-line { stroke:var(--line); stroke-width:1; stroke-dasharray:3 3; }
+svg .shelf-lbl { fill:var(--muted); font-family:var(--mono); font-size:9.5px;
+  font-weight:700; letter-spacing:.12em; }
+svg .schip .scard { fill:var(--paper); stroke:var(--line); stroke-width:1.1; }
+svg .schip.live .scard { stroke:color-mix(in srgb, var(--ok) 50%, var(--line)); }
+svg .schip.walled .scard { stroke:color-mix(in srgb, var(--mid) 55%, var(--line)); }
+svg .schip.so .scard { stroke:var(--bad); stroke-width:1.5; }
+svg .schip .sdot { fill:var(--muted); }
+svg .schip.live .sdot { fill:var(--ok); }
+svg .schip.walled .sdot { fill:var(--mid); }
+svg .schip.so .sdot { fill:var(--bad); }
+svg .schip .sid { fill:var(--ink); font-family:var(--mono); font-size:11px;
+  font-weight:700; }
+svg .schip .sgr { fill:var(--muted); font-family:var(--mono); font-size:8.5px;
+  font-weight:700; letter-spacing:.04em; }
+svg .schip.live .sgr { fill:var(--ok); }
+svg .schip.walled .sgr { fill:var(--mid); }
+svg .schip.so .sgr { fill:var(--bad); }
+svg .schip .sref { fill:var(--ink2); font-family:var(--sans); font-size:10.5px; }
+.mapwrap a[data-id] { transition:opacity .25s ease; }
+.mapwrap a[data-id]:hover .card-bg,
+.mapwrap a[data-id]:hover .scard { stroke-width:2; }
+.mapwrap .dim { opacity:.12; }
 .mapwrap g[id^="mn-"], .mapwrap g[id^="mc-"] { transform-box:fill-box;
-  transform-origin:center; transition:opacity .55s ease,
-  transform .55s cubic-bezier(.22,.9,.35,1); }
-.mapwrap path { transition:opacity .6s ease; }
-g.fut { opacity:0; transform:translateY(10px); }
+  transform-origin:center; transition:opacity .45s ease,
+  transform .45s cubic-bezier(.22,.9,.35,1); }
+.mapwrap path { transition:opacity .45s ease; }
+g.fut { opacity:0; transform:translateY(8px); }
 path.fut { opacity:0; }
 .noanim, .noanim * { transition:none; animation:none; }
 @keyframes cg-pulse { 0%, 100% { transform:scale(1); }
-  50% { transform:scale(1.04); } }
-g.now { animation:cg-pulse .8s ease-in-out 2; }
+  50% { transform:scale(1.03); } }
+g.now { animation:cg-pulse .75s ease-in-out 2; }
 .replaybar { display:flex; gap:8px; align-items:center; flex-wrap:wrap;
   font:12px var(--mono); margin:4px 0 10px; }
-.replaybar button { font:600 12px var(--mono); padding:4px 12px;
-  border:1.5px solid var(--line); background:var(--card); color:var(--ink);
-  border-radius:6px; cursor:pointer; }
+.replaybar button, .replaybar select { font:600 11.5px var(--mono);
+  padding:5px 12px; border:1px solid var(--line); background:var(--card);
+  color:var(--ink); border-radius:7px; cursor:pointer; }
 .replaybar button:hover { border-color:var(--accent); color:var(--accent); }
 .replaybar .ractive, #rscrub { display:none; }
-.replaying .replaybar .ractive { display:inline-flex; gap:8px; }
+.replaying .replaybar .ractive { display:inline-flex; gap:6px; align-items:center; }
 .replaying #rscrub { display:inline-block; flex:1; min-width:140px;
   accent-color:var(--accent); }
-#rstep { color:var(--muted); }
+#rstep { color:var(--muted); font-size:11px; }
 .capbar { display:none; background:var(--card); border:1px solid var(--line);
-  border-left:4px solid var(--accent); border-radius:6px;
-  padding:10px 14px; min-height:60px; font:13px/1.55 var(--mono);
-  margin:0 0 10px; transition:opacity .25s ease, transform .25s ease; }
+  border-left:4px solid var(--accent); border-radius:10px;
+  padding:11px 16px; min-height:52px; font:13px/1.5 var(--sans);
+  color:var(--ink); margin:0 0 10px; box-shadow:var(--shadow);
+  transition:opacity .2s ease, transform .2s ease; }
 .replaying .capbar { display:block; }
-.capbar.capfade { opacity:0; transform:translateY(5px); }
-.capbar .ek { color:var(--accent); font-weight:700; margin-right:8px; }
+.capbar.capfade { opacity:0; transform:translateY(4px); }
+.capbar .ek { display:inline-block; font:700 10.5px var(--mono);
+  letter-spacing:.06em; color:var(--accent); background:var(--accent-soft);
+  padding:2px 8px; border-radius:5px; margin-right:10px; vertical-align:1px; }
 #rlog { display:none; font:11.5px/1.9 var(--mono); color:var(--muted);
   max-height:170px; overflow-y:auto; border-top:1px solid var(--line);
   padding-top:8px; margin-top:12px; }
 .replaying #rlog { display:block; }
 #rlog b { color:var(--accent); display:inline-block; min-width:96px; }
-svg .schip rect { fill:var(--paper); stroke:var(--line); }
-svg .schip.live rect { stroke:var(--ok); }
-svg .schip.walled rect { stroke:var(--mid); }
-svg .schip.so rect { stroke:var(--bad); }
-svg .schip text { fill:var(--muted); font-size:11px; font-weight:700; }
-.badge.linch { color:var(--ok); border-color:var(--ok); font-weight:700; }
-.badge.attack { color:var(--mid); border-color:var(--mid); font-weight:700; }
-table { border-collapse:collapse; width:100%; font-size:14px; }
-th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line);
+.badge.linch { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 45%, transparent);
+  background:var(--ok-soft); font-weight:700; }
+.badge.attack { color:var(--mid); border-color:color-mix(in srgb, var(--mid) 45%, transparent);
+  background:var(--mid-soft); font-weight:700; }
+table { border-collapse:collapse; width:100%; font-size:14px;
+  background:var(--card); border:1px solid var(--line); border-radius:10px;
+  overflow:hidden; box-shadow:var(--shadow); }
+th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line);
   vertical-align:top; }
-th { font-size:11px; letter-spacing:.08em; text-transform:uppercase;
-  color:var(--muted); }
-td.mono, .mono { font-family:var(--mono); font-size:12.5px; }
-blockquote { margin:6px 0 0; padding:2px 12px; border-left:3px solid var(--line);
-  color:var(--muted); font-size:13.5px; font-style:italic; }
+tr:last-child td { border-bottom:none; }
+th { font:700 10.5px var(--mono); letter-spacing:.09em; text-transform:uppercase;
+  color:var(--muted); background:var(--surface); }
+td.mono, .mono { font-family:var(--mono); font-size:12px; font-weight:600; }
+blockquote { margin:6px 0 0; padding:4px 12px; border-left:3px solid var(--line);
+  color:var(--ink2); font-size:13px; font-style:italic; }
 details { margin:28px 0; }
-summary { cursor:pointer; font-weight:600; }
+summary { cursor:pointer; font:600 13px var(--mono); color:var(--muted); }
 .trailbox { background:var(--card); border:1px solid var(--line);
-  border-radius:6px; padding:10px 14px; font:12px/1.9 var(--mono);
-  overflow-x:auto; margin-top:10px; }
+  border-radius:10px; padding:12px 16px; font:11.5px/1.9 var(--mono);
+  overflow-x:auto; margin-top:10px; box-shadow:var(--shadow); }
 .tline { white-space:nowrap; }
 .tev { display:inline-block; min-width:104px; color:var(--accent);
   font-weight:700; }
-.ledger { background:var(--card); border:2px solid var(--bad);
-  border-radius:6px; padding:10px 16px; margin:14px 0; }
-footer { margin-top:48px; color:var(--muted); font-size:12.5px;
-  border-top:1px solid var(--line); padding-top:12px; }
+.ledger { background:color-mix(in srgb, var(--bad) 5%, var(--card));
+  border:1.5px solid color-mix(in srgb, var(--bad) 55%, var(--line));
+  border-radius:8px; padding:12px 16px; margin:12px 0 4px; font-size:14px; }
+footer { margin-top:52px; color:var(--muted); font-size:12.5px;
+  border-top:1px solid var(--line); padding-top:14px; }
 #copytext, .ptext { position:absolute; left:-9999px; top:0; }
 a { color:var(--accent); }
 @media print {
-  header.top { position:static; }
+  header.top { position:static; backdrop-filter:none; }
   #copybtn, .pcopy, nav.toc { display:none; }
-  :root { --ink:#1a1613; --paper:#fff; --card:#fff; --line:#bbb;
-    --muted:#555; }
-  article.passage, .trailbox, .stat, .ledger { break-inside:avoid; }
+  :root { --ink:#1a1613; --paper:#fff; --card:#fff; --surface:#f5f3ee;
+    --line:#ccc; --muted:#555; --shadow:none; }
+  article.passage, .trailbox, .stat, .ledger, .verdict-card, .mapwrap {
+    break-inside:avoid; }
 }
 """
 
@@ -1290,13 +1395,66 @@ def _ground_edge_id(counts, cid, sid):
             else "mg-%s-%s-%d" % (cid, sid, counts[key]))
 
 
+def _wrap_lines(text, max_chars=31, max_lines=3):
+    """Wrap text cleanly into at most max_lines lines without overflowing."""
+    words_list = text.split()
+    lines = []
+    cur = ""
+    while words_list and len(lines) < max_lines:
+        w = words_list[0]
+        if not cur:
+            if len(w) > max_chars:
+                lines.append(w[:max_chars - 1] + "\u2026")
+                words_list.pop(0)
+            else:
+                cur = words_list.pop(0)
+        elif len(cur) + 1 + len(w) <= max_chars:
+            cur += " " + words_list.pop(0)
+        else:
+            if len(lines) == max_lines - 1:
+                rem = cur + " " + " ".join(words_list)
+                lines.append(rem[:max_chars - 1].rstrip(" ,;:-.") + "\u2026")
+                return lines
+            lines.append(cur)
+            cur = ""
+    if cur and len(lines) < max_lines:
+        lines.append(cur)
+    elif words_list and lines:
+        last = lines[-1]
+        if not last.endswith("\u2026"):
+            lines[-1] = last[:max_chars - 1].rstrip(" ,;:-.") + "\u2026"
+    return lines
+
+
+def _short_source_ref(ref, max_chars=23):
+    s = re.sub(r"\s*\([^)]*\)", "", str(ref or "")).strip()
+    if len(s) > max_chars:
+        for sep in (" \u2014 ", " - ", ": ", ", "):
+            if sep in s and len(s.split(sep, 1)[0]) >= 6:
+                s = s.split(sep, 1)[0].strip()
+                break
+    if len(s) > max_chars:
+        s = s[:max_chars - 1].rstrip(" ,;:-.") + "\u2026"
+    return s
+
+
+def _balanced_rows(items, max_per_row):
+    if not items:
+        return []
+    n_rows = (len(items) + max_per_row - 1) // max_per_row
+    q, r = divmod(len(items), n_rows)
+    rows, idx = [], 0
+    for i in range(n_rows):
+        sz = q + (1 if i < r else 0)
+        rows.append(items[idx:idx + sz])
+        idx += sz
+    return rows
+
+
 def _svg_parts(state, links=True):
-    """Shared SVG body builder for the argument map. Status is never
-    color alone: dash patterns, worded labels, tooltips, and the legend
-    carry it too. Returns (width, height, body). With links=True, nodes
-    and chips wrap in <a> anchors into the #claim-x / #src-x custody
-    anchors; either way they carry data-id / data-kind attributes so the
-    hover layer can light a claim's full chain of custody."""
+    """Shared SVG body builder for the argument map. Balanced multi-row
+    layout (max 4 claim cards per row, max 5 source cards per row) so
+    maps stay readable without horizontal overflow or text clipping."""
     if not state["nodes"]:
         return 0, 0, ""
     nids = {n["id"] for n in state["nodes"]}
@@ -1314,20 +1472,47 @@ def _svg_parts(state, links=True):
                 queue.append(k)
     depth = max(layer.values()) + 1
     layers = [[c for c in order if layer[c] == i] for i in range(depth)]
-    NW, NH, GX, GY = 196, 58, 14, 62
-    width = max(len(l) for l in layers) * (NW + GX) + GX
-    src_y = 16 + depth * (NH + GY)
-    height = src_y + 46
+
+    NW, NH, GX, GY, ROW_GAP = 248, 88, 18, 52, 20
+    SW, SH, SGX, SGY = 178, 46, 16, 12
+    PAD_X, PAD_TOP = 24, 18
+
+    layer_rows = [_balanced_rows(l, 4) for l in layers]
+    src_rows = _balanced_rows(state["sources"], 5)
+
+    max_claim_w = max((len(r) * NW + max(len(r) - 1, 0) * GX
+                       for rows in layer_rows for r in rows), default=NW)
+    max_src_w = max((len(r) * SW + max(len(r) - 1, 0) * SGX
+                     for r in src_rows), default=0)
+    width = max(max_claim_w, max_src_w, 520) + 2 * PAD_X
+
     pos = {}
-    for i, l in enumerate(layers):
-        total = len(l) * (NW + GX) - GX
-        x0 = (width - total) / 2.0
-        for j, c in enumerate(l):
-            pos[c] = (x0 + j * (NW + GX), 16 + i * (NH + GY))
+    cur_y = PAD_TOP
+    for li, rows in enumerate(layer_rows):
+        for ri, row in enumerate(rows):
+            row_w = len(row) * NW + max(len(row) - 1, 0) * GX
+            x0 = (width - row_w) / 2.0
+            for j, c in enumerate(row):
+                pos[c] = (x0 + j * (NW + GX), cur_y)
+            cur_y += NH + (ROW_GAP if ri < len(rows) - 1 else 0)
+        if li < len(layer_rows) - 1:
+            cur_y += GY
+
+    # Sources shelf separated cleanly below claims
     spos = {}
-    ns = max(len(state["sources"]), 1)
-    for j, s in enumerate(state["sources"]):
-        spos[s["id"]] = ((j + 0.5) * width / ns, src_y)
+    shelf_y = cur_y + 42
+    if src_rows:
+        sy = shelf_y + 22
+        for ri, srow in enumerate(src_rows):
+            row_w = len(srow) * SW + max(len(srow) - 1, 0) * SGX
+            x0 = (width - row_w) / 2.0
+            for j, s in enumerate(srow):
+                spos[s["id"]] = (x0 + j * (SW + SGX), sy)
+            sy += SH + (SGY if ri < len(src_rows) - 1 else 0)
+        height = sy + 18
+    else:
+        height = cur_y + 20
+
     # kill path: on a BROKEN graph, the dead claim and its chain up to
     # the root render loud, so the cause of death reads as geometry
     res = try_close(state)
@@ -1341,57 +1526,83 @@ def _svg_parts(state, links=True):
             dead_edges.add((need_par[cur], cur))
             dead_path.add(need_par[cur])
             cur = need_par[cur]
-    parts = []
+
+    defs = (
+        '<defs>'
+        '<filter id="cg-sh" x="-8%" y="-10%" width="116%" height="126%">'
+        '<feDropShadow dx="0" dy="2" stdDeviation="3" '
+        'flood-color="#1f1b16" flood-opacity="0.07"/>'
+        '</filter>'
+        '</defs>'
+    )
+    edge_parts = []
     attack_pairs = {(e["src"], e["dst"]) for e in state["edges"]
                     if e["kind"] == "attack"}
+
+    # Need & attack edges
     for c, kids in kids_of.items():
         for k in kids:
-            x1, y1 = pos[c][0] + NW / 2, pos[c][1] + NH
-            x2, y2 = pos[k][0] + NW / 2, pos[k][1]
+            x1, y1 = pos[c][0] + NW / 2.0, pos[c][1] + NH
+            x2, y2 = pos[k][0] + NW / 2.0, pos[k][1]
             atk = (c, k) in attack_pairs
             cls = "e-attack" if atk else "e-need"
             if (c, k) in dead_edges:
                 cls += " e-dead"
             rel = "is attacked by" if atk else "needs"
-            parts.append('<path id="me-%s-%s" d="M%.0f %.0f C %.0f %.0f, '
-                         '%.0f %.0f, %.0f %.0f" class="%s" data-kind="%s" '
-                         'data-from="%s" data-to="%s">'
-                         '<title>%s %s %s</title></path>'
-                         % (_esc(c), _esc(k), x1, y1, x1, y1 + 22, x2,
-                            y2 - 22, x2, y2, cls,
-                            "attack" if atk else "need", _esc(c), _esc(k),
-                            _esc(c), rel, _esc(k)))
+            dy = max(24.0, (y2 - y1) * 0.45)
+            edge_parts.append(
+                '<path id="me-%s-%s" d="M%.0f %.0f C %.0f %.0f, '
+                '%.0f %.0f, %.0f %.0f" class="%s" data-kind="%s" '
+                'data-from="%s" data-to="%s">'
+                '<title>%s %s %s</title></path>'
+                % (_esc(c), _esc(k), x1, y1, x1, y1 + dy, x2,
+                   y2 - dy, x2, y2, cls,
+                   "attack" if atk else "need", _esc(c), _esc(k),
+                   _esc(c), rel, _esc(k)))
+
+    # Computed derivation edges (staggered arcs so multiple inputs never collide)
     for c in order:
         if not is_computed(state, c):
             continue
         deriv = node(state, c).get("derivation") or {}
         formula = deriv.get("formula", "")
-        for inp in computed_inputs(state, c):
-            if inp not in pos:
-                continue
-            x1, y1 = pos[c][0] + NW / 2, pos[c][1] + NH
-            x2, y2 = pos[inp][0] + NW / 2, pos[inp][1]
+        valid_ins = [inp for inp in computed_inputs(state, c) if inp in pos]
+        for idx, inp in enumerate(valid_ins):
+            x1, y1 = pos[c][0] + NW / 2.0, pos[c][1] + NH
+            x2, y2 = pos[inp][0] + NW / 2.0, pos[inp][1]
             if pos[c][1] == pos[inp][1]:
-                # Same row: arch cleanly below both boxes
                 mx = (x1 + x2) / 2.0
+                arch = 24 + idx * 14
                 d = "M%.0f %.0f Q %.0f %.0f, %.0f %.0f" % (
-                    x1, y1, mx, y1 + 32, x2, pos[inp][1] + NH)
-            else:
+                    x1, y1, mx, y1 + arch, x2, pos[inp][1] + NH)
+            elif pos[c][1] > pos[inp][1]:
+                # Computed node is on a lower row than its input: connect top to bottom
+                y1_top = pos[c][1]
+                y2_bot = pos[inp][1] + NH
+                dy = max(20.0, (y1_top - y2_bot) * 0.5)
                 d = "M%.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f" % (
-                    x1, y1, x1, y1 + 24, x2, y2 - 24, x2, y2)
+                    x1, y1_top, x1, y1_top - dy, x2, y2_bot + dy, x2, y2_bot)
+            else:
+                dy = max(22.0, (y2 - y1) * 0.45)
+                d = "M%.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f" % (
+                    x1, y1, x1, y1 + dy, x2, y2 - dy, x2, y2)
             tip = "%s computed from %s: %s" % (c, inp, formula)
-            parts.append('<path id="md-%s-%s" d="%s" class="e-derive" '
-                         'data-kind="derive" data-from="%s" data-to="%s">'
-                         '<title>%s</title></path>'
-                         % (_esc(c), _esc(inp), d, _esc(c), _esc(inp), _esc(tip)))
+            edge_parts.append(
+                '<path id="md-%s-%s" d="%s" class="e-derive" '
+                'data-kind="derive" data-from="%s" data-to="%s">'
+                '<title>%s</title></path>'
+                % (_esc(c), _esc(inp), d, _esc(c), _esc(inp), _esc(tip)))
+
+    # Ground edges to source shelf
     gcounts = {}
     for e in state["edges"]:
         if e["kind"] != "ground":
             continue
         if e["claim"] not in pos or e["source"] not in spos:
             continue
-        x1, y1 = pos[e["claim"]][0] + NW / 2, pos[e["claim"]][1] + NH
-        x2, y2 = spos[e["source"]]
+        x1, y1 = pos[e["claim"]][0] + NW / 2.0, pos[e["claim"]][1] + NH
+        sx, sy = spos[e["source"]]
+        x2, y2 = sx + SW / 2.0, sy
         g = latest_grade(state, e["source"], e["claim"])
         gcls = ("g-live" if g == "LIVE" else
                 "g-so" if g == "SAYS_OTHERWISE" else "g-mid")
@@ -1400,13 +1611,25 @@ def _svg_parts(state, links=True):
         if e.get("quote"):
             tip += ' :: "%s"' % e["quote"]
         gid = _ground_edge_id(gcounts, e["claim"], e["source"])
-        parts.append('<path id="%s" d="M%.0f %.0f C %.0f %.0f, '
-                     '%.0f %.0f, %.0f %.0f" class="e-ground %s" '
-                     'data-kind="ground" data-from="%s" data-to="%s">'
-                     '<title>%s</title></path>'
-                     % (_esc(gid), x1, y1, x1,
-                        y1 + 26, x2, y2 - 30, x2, y2 - 10, gcls,
-                        _esc(e["claim"]), _esc(e["source"]), _esc(tip)))
+        dy = max(28.0, (y2 - y1) * 0.45)
+        edge_parts.append(
+            '<path id="%s" d="M%.0f %.0f C %.0f %.0f, '
+            '%.0f %.0f, %.0f %.0f" class="e-ground %s" '
+            'data-kind="ground" data-from="%s" data-to="%s">'
+            '<title>%s</title></path>'
+            % (_esc(gid), x1, y1, x1, y1 + dy, x2, y2 - dy, x2, y2,
+               gcls, _esc(e["claim"]), _esc(e["source"]), _esc(tip)))
+
+    # Sources shelf divider
+    shelf_parts = []
+    if src_rows:
+        shelf_parts.append(
+            '<line x1="%d" y1="%.0f" x2="%d" y2="%.0f" class="shelf-line"/>'
+            '<text x="%d" y="%.0f" class="shelf-lbl">SOURCES</text>'
+            % (PAD_X, shelf_y, width - PAD_X, shelf_y, PAD_X, shelf_y + 13))
+
+    # Foreground claim cards
+    node_parts = []
     holed = {h["claim"] for h in state["holes"]}
     lp = state["linchpin"][-1] if state["linchpin"] else None
     attack_nodes = {d for _, d in attack_pairs}
@@ -1417,55 +1640,102 @@ def _svg_parts(state, links=True):
             cls += " n-root"
         if c in attack_nodes:
             cls += " n-attack"
+        if is_computed(state, c):
+            cls += " n-computed"
         if c == lp:
             cls += " n-linch"
         if c in holed:
             cls += " n-hole"
         elif _live_grounded(state, c):
             cls += " n-live"
-        text = node(state, c)["text"]
-        ws, l1 = text.split(), ""
-        while ws and len(l1) + len(ws[0]) + 1 <= 25:
-            l1 += ("" if not l1 else " ") + ws.pop(0)
-        l2 = " ".join(ws)
-        if len(l2) > 23:
-            l2 = l2[:20] + "..."
-        tag = (" ATTACK" if c in attack_nodes else "") + \
-              (" LINCHPIN" if c == lp else "") + \
-              (" COMPUTED" if is_computed(state, c) else "") + \
-              (" HOLE" if c in holed else "") + \
-              (" DEAD" if c in dead_path and c not in holed else "")
         if c in dead_path:
             cls += " n-dead"
-        body = ('<g id="mn-%s" class="%s"><title>%s</title>'
-                '<rect x="%.0f" y="%.0f" width="%d" height="%d" rx="6"/>'
-                '<text x="%.0f" y="%.0f"><tspan class="nid">%s%s</tspan>'
-                '</text><text x="%.0f" y="%.0f">%s</text>'
-                '<text x="%.0f" y="%.0f">%s</text></g>'
-                % (_esc(c), cls, _esc(text), x, y, NW, NH, x + 9, y + 16,
-                   _esc(c), _esc(tag), x + 9, y + 32, _esc(l1), x + 9,
-                   y + 47, _esc(l2)))
+
+        # Status pills right-aligned in card header
+        pill_specs = []
+        if c in dead_path and c not in holed:
+            pill_specs.append(("DEAD", "pill-dead"))
+        if c in holed:
+            pill_specs.append(("HOLE", "pill-hole"))
+        if is_computed(state, c):
+            pill_specs.append(("COMPUTED", "pill-computed"))
+        if c == lp:
+            pill_specs.append(("LINCHPIN", "pill-linch"))
+        if c in attack_nodes:
+            pill_specs.append(("ATTACK", "pill-attack"))
+
+        pills_svg = []
+        rx_cursor = x + NW - 10
+        for label, pcls in pill_specs:
+            pw = max(34, len(label) * 6 + 12)
+            px = rx_cursor - pw
+            pills_svg.append(
+                '<g class="%s">'
+                '<rect class="pill-bg" x="%.0f" y="%.0f" width="%d" height="16" rx="4"/>'
+                '<text class="pill-tx" x="%.0f" y="%.0f" text-anchor="middle">%s</text>'
+                '</g>'
+                % (pcls, px, y + 9, pw, px + pw / 2.0, y + 20, _esc(label)))
+            rx_cursor = px - 5
+
+        text = node(state, c)["text"]
+        lines = _wrap_lines(text, max_chars=31, max_lines=3)
+        text_svg = "".join(
+            '<text class="ctext" x="%.0f" y="%.0f">%s</text>'
+            % (x + 15, y + 40 + idx * 16, _esc(ln))
+            for idx, ln in enumerate(lines))
+
+        body = (
+            '<g id="mn-%s" class="%s"><title>%s</title>'
+            '<rect class="card-bg" x="%.0f" y="%.0f" width="%d" height="%d" rx="10" filter="url(#cg-sh)"/>'
+            '<rect class="card-bar" x="%.0f" y="%.0f" width="4" height="%d" rx="2"/>'
+            '<text class="nid" x="%.0f" y="%.0f">%s</text>'
+            '%s%s</g>'
+            % (_esc(c), cls, _esc(text), x, y, NW, NH,
+               x + 1, y + 10, NH - 20,
+               x + 15, y + 21, _esc(c),
+               "".join(pills_svg), text_svg))
         if links:
-            parts.append('<a href="#claim-%s" class="mapnode" data-id="%s">'
-                         '%s</a>' % (_esc(c), _esc(c), body))
+            node_parts.append(
+                '<a href="#claim-%s" class="mapnode" data-id="%s">%s</a>'
+                % (_esc(c), _esc(c), body))
         else:
-            parts.append(body)
+            node_parts.append(body)
+
+    # Foreground source cards
+    grade_short = {"live": "LIVE", "walled": "WALLED",
+                   "says_otherwise": "CONTRA", "dead": "DEAD"}
     for s in state["sources"]:
-        x, y = spos[s["id"]]
+        sx, sy = spos[s["id"]]
         g = (latest_grade(state, s["id"]) or "ungraded").lower()
         gcls = {"live": "live", "walled": "walled",
                 "says_otherwise": "so"}.get(g, "dead")
-        body = ('<g id="mc-%s" class="schip %s"><title>%s [%s]</title>'
-                '<rect x="%.0f" y="%.0f" width="52" height="24" rx="12"/>'
-                '<text x="%.0f" y="%.0f" text-anchor="middle">%s</text></g>'
-                % (_esc(s["id"]), gcls, _esc(s["ref"]), g.upper(), x - 26,
-                   y, x, y + 16, _esc(s["id"])))
+        glabel = grade_short.get(g, "UNGR")
+        short_ref = _short_source_ref(s.get("ref", ""), max_chars=23)
+        body = (
+            '<g id="mc-%s" class="schip %s"><title>%s [%s]</title>'
+            '<rect class="scard" x="%.0f" y="%.0f" width="%d" height="%d" rx="8"/>'
+            '<circle class="sdot" cx="%.0f" cy="%.0f" r="3.5"/>'
+            '<text class="sid" x="%.0f" y="%.0f">%s</text>'
+            '<text class="sgr" x="%.0f" y="%.0f" text-anchor="end">%s</text>'
+            '<text class="sref" x="%.0f" y="%.0f">%s</text></g>'
+            % (_esc(s["id"]), gcls, _esc(s["ref"]), g.upper(),
+               sx, sy, SW, SH,
+               sx + 13, sy + 14,
+               sx + 22, sy + 18, _esc(s["id"]),
+               sx + SW - 10, sy + 17, _esc(glabel),
+               sx + 11, sy + 35, _esc(short_ref)))
         if links:
-            parts.append('<a href="#src-%s" class="mapchip" data-id="%s">'
-                         '%s</a>' % (_esc(s["id"]), _esc(s["id"]), body))
+            node_parts.append(
+                '<a href="#src-%s" class="mapchip" data-id="%s">%s</a>'
+                % (_esc(s["id"]), _esc(s["id"]), body))
         else:
-            parts.append(body)
-    return width, height, "".join(parts)
+            node_parts.append(body)
+
+    svg_body = (defs
+                + '<g class="cg-shelf">%s</g>' % "".join(shelf_parts)
+                + '<g class="cg-edges">%s</g>' % "".join(edge_parts)
+                + '<g class="cg-nodes">%s</g>' % "".join(node_parts))
+    return width, height, svg_body
 
 
 def _svg_map(state):
@@ -1482,47 +1752,60 @@ def _svg_map(state):
               '<span><span class="lg grd"></span>grounded in</span>'
               '<span><span class="lgbox root"></span>hypothesis</span>'
               '<span><span class="lgbox"></span>live-grounded</span>'
-              '<span><span class="lgbox hole"></span>hole</span>'
-              '<span>chips: sources (hover to light a chain, click to '
-              'walk it)</span></div>' % drv_leg)
-    # natural pixel size, never scaled down: the column is 76ch but the
-    # map breaks out full-bleed and scrolls instead of shrinking its type
+              '<span><span class="lgbox hole"></span>hole / dead</span>'
+              '<span>hover any card or source to light its full chain</span></div>'
+              % drv_leg)
     return ('<div class="mapwrap"><svg viewBox="0 0 %d %d" '
-            'style="width:%dpx" role="img" aria-label="argument map">'
+            'style="width:100%%;max-width:%dpx" role="img" aria-label="argument map">'
             '%s</svg></div>%s'
             % (width, height, width, body, legend))
 
 
-# Standalone export palette: FogSift-family status colors re-stepped for
-# a warm paper surface (all >= 4.5:1 on #faf8f3), since the report's CSS
-# variables do not travel with a bare .svg file.
+# Standalone export palette for bare .svg files on warm editorial paper
 _MAP_LIGHT_CSS = """
- text { fill:#3a312b; font-size:12.5px; }
- .nid { fill:#7a6b5d; font-weight:700; font-size:11px; }
- .node rect { fill:#ffffff; stroke:#b8a88a; stroke-width:1.3; }
- .n-live rect { stroke:#0f766e; }
- .n-hole rect { stroke:#bd2436; stroke-dasharray:5 3; }
- .n-attack rect { stroke:#b45309; }
- .n-linch rect { stroke-width:2.6; }
- .n-root rect { stroke:#c2410c; stroke-width:2; }
- .n-dead rect { stroke:#bd2436; stroke-width:2.6; }
- .e-need { fill:none; stroke:#b8a88a; stroke-width:1.5; }
- .e-attack { fill:none; stroke:#b45309; stroke-width:1.8;
-   stroke-dasharray:6 4; }
- .e-derive { fill:none; stroke:#c2410c; stroke-width:1.4;
-   stroke-dasharray:3 3; opacity:.85; }
- .e-dead { stroke:#bd2436; stroke-width:2.2; }
- .e-ground { fill:none; stroke-width:1.2; stroke-dasharray:2 4;
-   opacity:.7; }
- .g-live { stroke:#0f766e; }
- .g-so { stroke:#bd2436; }
- .g-mid { stroke:#7a6b5d; }
- .schip rect { fill:#faf8f3; stroke:#b8a88a; }
- .schip.live rect { stroke:#0f766e; }
- .schip.walled rect { stroke:#b45309; }
- .schip.so rect { stroke:#bd2436; }
- .schip text { fill:#7a6b5d; font-size:11px; font-weight:700; }
- .maplegend { fill:#7a6b5d; font-size:11px; }
+ .card-bg { fill:#fffdf9; stroke:#dfd7c7; stroke-width:1.1; }
+ .card-bar { fill:#dfd7c7; }
+ .n-live .card-bg { stroke:#81c3bc; }
+ .n-live .card-bar { fill:#0f766e; }
+ .n-root .card-bg { fill:#fdf5ef; stroke:#c85a1e; stroke-width:1.6; }
+ .n-root .card-bar { fill:#c85a1e; }
+ .n-attack .card-bg { fill:#fdf8ee; stroke:#d4a056; }
+ .n-attack .card-bar { fill:#b45309; }
+ .n-computed .card-bg { fill:#f4f3fc; stroke:#8f89dc; }
+ .n-computed .card-bar { fill:#4338ca; }
+ .n-linch .card-bg { stroke-width:2; }
+ .n-hole .card-bg { fill:#fdf2f2; stroke:#b91c1c; stroke-dasharray:5 3; }
+ .n-hole .card-bar { fill:#b91c1c; }
+ .n-dead .card-bg { fill:#fceeee; stroke:#b91c1c; stroke-width:2.2; }
+ .n-dead .card-bar { fill:#b91c1c; }
+ .ctext { fill:#1f1b16; font-family:Inter,-apple-system,Segoe UI,sans-serif; font-size:11.8px; }
+ .nid { fill:#786c5e; font-family:ui-monospace,Menlo,Consolas,monospace; font-weight:700; font-size:11px; }
+ .pill-bg { fill:#efeae0; }
+ .pill-tx { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:8.5px; font-weight:700; fill:#786c5e; }
+ .pill-linch .pill-bg { fill:#e5f4f2; } .pill-linch .pill-tx { fill:#0f766e; }
+ .pill-attack .pill-bg { fill:#faefd9; } .pill-attack .pill-tx { fill:#b45309; }
+ .pill-computed .pill-bg { fill:#ebeafa; } .pill-computed .pill-tx { fill:#4338ca; }
+ .pill-dead .pill-bg, .pill-hole .pill-bg { fill:#fbe6e6; }
+ .pill-dead .pill-tx, .pill-hole .pill-tx { fill:#b91c1c; }
+ .e-need { fill:none; stroke:#b5aa98; stroke-width:1.6; stroke-linecap:round; }
+ .e-attack { fill:none; stroke:#b45309; stroke-width:1.7; stroke-dasharray:6 4; stroke-linecap:round; }
+ .e-derive { fill:none; stroke:#4338ca; stroke-width:1.6; stroke-dasharray:4 3; opacity:.85; }
+ .e-dead { stroke:#b91c1c; stroke-width:2.4; }
+ .e-ground { fill:none; stroke-width:1.25; stroke-dasharray:2 4; opacity:.45; }
+ .g-live { stroke:#0f766e; } .g-so { stroke:#b91c1c; opacity:.85; stroke-width:1.7; }
+ .g-mid { stroke:#786c5e; }
+ .shelf-line { stroke:#dfd7c7; stroke-width:1; stroke-dasharray:3 3; }
+ .shelf-lbl { fill:#786c5e; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:9.5px; font-weight:700; letter-spacing:.12em; }
+ .schip .scard { fill:#f6f3ec; stroke:#dfd7c7; stroke-width:1.1; }
+ .schip.live .scard { stroke:#81c3bc; } .schip.walled .scard { stroke:#d4a056; }
+ .schip.so .scard { stroke:#b91c1c; stroke-width:1.5; }
+ .schip .sdot { fill:#786c5e; } .schip.live .sdot { fill:#0f766e; }
+ .schip.walled .sdot { fill:#b45309; } .schip.so .sdot { fill:#b91c1c; }
+ .schip .sid { fill:#1f1b16; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11px; font-weight:700; }
+ .schip .sgr { fill:#786c5e; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:8.5px; font-weight:700; }
+ .schip.live .sgr { fill:#0f766e; } .schip.walled .sgr { fill:#b45309; } .schip.so .sgr { fill:#b91c1c; }
+ .schip .sref { fill:#463e35; font-family:Inter,-apple-system,Segoe UI,sans-serif; font-size:10.5px; }
+ .maplegend { fill:#786c5e; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11px; }
 """
 
 
@@ -1675,13 +1958,16 @@ def _replay_steps(state):
 
 
 _REPLAY_EXTRA_CSS = """
-.rmain { max-width:1560px; margin:0 auto; padding:14px 20px 60px; }
-.rtitle { font-size:19px; font-weight:700; line-height:1.35;
-  margin:6px 0 10px; }
+.rmain { max-width:1240px; margin:0 auto; padding:18px 22px 48px; }
+.rhead { display:flex; align-items:baseline; justify-content:space-between;
+  gap:12px; flex-wrap:wrap; margin-bottom:4px; }
+.rtitle { font-size:20px; font-weight:750; line-height:1.3;
+  letter-spacing:-.015em; margin:4px 0 12px; color:var(--ink); }
+.rmain .mapwrap { position:static; left:auto; transform:none; width:100%;
+  margin:10px 0 0; }
 .framemode .replaybar, .framemode #rlog { display:none; }
-body:has(.framemode) .rmain { max-width:none; }
-.framemode .mapwrap { width:max-content; max-width:none; left:0;
-  transform:none; }
+body:has(.framemode) .rmain { padding:16px 20px 20px; }
+.framemode .mapwrap { box-shadow:none; }
 """
 
 
@@ -1706,21 +1992,25 @@ def to_replay(state):
     the gif exporter)."""
     width, height, body = _svg_parts(state, links=False)
     root = state["nodes"][0] if state["nodes"] else {"text": "(empty)"}
+    v = verdict(state)
+    vclass = v.split("(")[0]
     steps = _replay_steps(state)
     timeline = json.dumps(steps, ensure_ascii=False).replace("</", "<\\/")
+    rmax = max(width + 64, 640)
     return "\n".join([
         "<!-- claimground replay v%s -->" % VERSION,
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
         "<title>claimground replay: %s</title>" % _esc(root["text"][:60]),
         "<style>%s%s</style></head><body>" % (_CSS, _REPLAY_EXTRA_CSS),
-        "<div class='rmain'>",
-        "<p class='meta'>claimground replay: how the run thought</p>",
+        "<div class='rmain' style='max-width:%dpx'>" % rmax,
+        "<div class='rhead'><span class='brand'>CLAIMGROUND REPLAY</span>"
+        "<span class='chip %s'>%s</span></div>" % (vclass, _esc(v)),
         "<div class='rtitle'>%s</div>" % _esc(root["text"]),
         "<div id='replayroot'>",
         _replay_controls(len(steps)),
         "<div class='capbar' id='capbar'></div>",
-        "<div class='mapwrap'><svg viewBox='0 0 %d %d' style='width:%dpx'>"
+        "<div class='mapwrap'><svg viewBox='0 0 %d %d' style='width:100%%;max-width:%dpx'>"
         "%s</svg></div>" % (width, height, width, body),
         "<div id='rlog'></div>",
         "</div></div>",
@@ -1823,14 +2113,13 @@ def export_gif(state, out_gif, width_cap=1600):
         except ImportError:
             return {"error": "neither ffmpeg nor Pillow (PIL) is available to assemble GIF"}
     width, height, _ = _svg_parts(state, links=False)
-    win_w = max(width + 56, 480)
+    win_w = max(width + 64, 640)
     warning = None
     if win_w > width_cap:
         warning = ("map natural width %dpx exceeds cap %dpx; frames will "
-                   "crop, not shrink. A multi-row layout is the deferred "
-                   "fix once a graph this size is real." % (win_w, width_cap))
+                   "crop, not shrink." % (win_w, width_cap))
         win_w = width_cap
-    win_h = max(height + 240, 320)
+    win_h = max(height + 210, 360)
     steps = _replay_steps(state)
     tmp = Path(tempfile.mkdtemp(prefix="cg-gif-"))
     try:
@@ -2246,10 +2535,11 @@ def render(state, out_path):
         % (stamp, len(state["nodes"]), len(state["sources"]), len(state["trail"])),
         stats_html, "</section>",
         "<section id='sec-verdict'><h2>Verdict</h2>"
-        "<p class='verdict-line'>%s</p><p>%s</p>%s"
-        "<p class='meta'><a href='#sec-argument' id='rwatch'>watch how the "
-        "run got here (replay)</a></p></section>"
-        % (_esc(v), _esc(vsent), ledger_html),
+        "<div class='verdict-card %s'><p class='verdict-line'>%s</p>"
+        "<p>%s</p>%s"
+        "<a class='rwatch-link' href='#sec-argument' id='rwatch'>&#9654; "
+        "watch how the run got here (replay)</a></div></section>"
+        % (vclass, _esc(v), _esc(vsent), ledger_html),
         "<section id='sec-work'><h2>The work</h2>%s</section>"
         % "".join(passages_html),
         "<section id='sec-argument'><h2>The argument</h2>"

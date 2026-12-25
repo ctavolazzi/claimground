@@ -44,6 +44,12 @@ Computed claims, judgment telemetry, soundness, custody, cross-platform export, 
   JS bug where `walk(id, par, s)` blocked `walk(id, kids, s)` from lighting
   descendants; non-zero exit codes and structured JSON errors on CLI
   failures.
+- Editorial visual & SVG overhaul: balanced multi-row SVG layout (max 4
+  claim cards and 5 source cards per row, eliminating horizontal overflow
+  and cropping), elevated 248x88 cards with colored status bars, crisp
+  header pills, 3-line sans-serif wrapping with zero border overflow,
+  labeled `SOURCES` shelf with human-readable source names, balanced 3x2
+  stats grid, tinted verdict banner card, and tight replay/GIF framing.
 - Packaging and tests: added `pyproject.toml` (`claimground` console entry
   point, zero runtime dependencies) and `tests/` covering unit logic, all
   five check layers, shipped examples, Playwright browser interactions,
