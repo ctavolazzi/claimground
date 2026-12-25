@@ -692,15 +692,25 @@ class TestCacheFetchVerifyAndMobileBeats(unittest.TestCase):
             self.assertIn("quote drift", html_out)
 
     def test_fetch_sources_local_http_and_walled_detection(self):
+        import gzip
         import http.server
         import threading
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 if self.path == "/ok":
-                    body = b"<html><body><h1>Price</h1><p>Unit sells for $42.</p></body></html>"
+                    body = gzip.compress(
+                        "<html><body><h1>Price</h1><p>Unit sells for £42.</p></body></html>".encode("latin-1")
+                    )
                     self.send_response(200)
-                    self.send_header("Content-Type", "text/html")
+                    self.send_header("Content-Type", "text/html; charset=iso-8859-1")
+                    self.send_header("Content-Encoding", "gzip")
+                    self.end_headers()
+                    self.wfile.write(body)
+                elif self.path == "/doc.pdf":
+                    body = b"%PDF-1.4\n%fake binary pdf bytes\n"
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/pdf")
                     self.end_headers()
                     self.wfile.write(body)
                 else:
@@ -720,24 +730,33 @@ class TestCacheFetchVerifyAndMobileBeats(unittest.TestCase):
         try:
             state = {
                 "nodes": [
-                    {"id": "c1", "text": "Unit costs $42"},
-                    {"id": "c2", "text": "Vendor lists $42"},
+                    {"id": "c1", "text": "Unit costs £42"},
+                    {"id": "c2", "text": "Vendor lists £42"},
+                    {"id": "c3", "text": "Datasheet confirms spec"},
                 ],
                 "edges": [
                     {"kind": "need", "src": "c1", "dst": "c2"},
+                    {"kind": "need", "src": "c1", "dst": "c3"},
                     {"kind": "ground", "claim": "c2", "source": "s1",
-                     "locator": "Price", "quote": "Unit sells for $42."},
+                     "locator": "Price", "quote": "Unit sells for £42."},
+                    {"kind": "ground", "claim": "c3", "source": "s3",
+                     "locator": "p.1", "quote": "Rated to 10kg"},
                 ],
                 "sources": [
                     {"id": "s1", "ref": "Local price page",
                      "url": f"http://127.0.0.1:{port}/ok", "bears_on": "c2"},
                     {"id": "s2", "ref": "Blocked gov table",
                      "url": f"http://127.0.0.1:{port}/blocked", "bears_on": "c2"},
+                    {"id": "s3", "ref": "Spec sheet",
+                     "url": f"http://127.0.0.1:{port}/doc.pdf", "bears_on": "c3"},
                 ],
-                "grades": [{"source": "s1", "grade": "LIVE"}],
+                "grades": [
+                    {"source": "s1", "grade": "LIVE"},
+                    {"source": "s3", "grade": "LIVE"},
+                ],
                 "holes": [],
                 "linchpin": ["c2"],
-                "leaves": ["c2"],
+                "leaves": ["c2", "c3"],
                 "specs": [],
                 "bindings": [],
                 "prose": [],
@@ -748,15 +767,21 @@ class TestCacheFetchVerifyAndMobileBeats(unittest.TestCase):
                 cdir = Path(td) / "cache"
                 fres = cg.fetch_sources(state, cdir)
                 self.assertEqual(fres["errors"], [])
-                self.assertEqual(len(fres["fetched"]), 2)
+                self.assertEqual(len(fres["fetched"]), 3)
                 self.assertEqual(len(fres["walled"]), 1)
                 self.assertEqual(fres["walled"][0]["source"], "s2")
                 self.assertTrue((cdir / "index.json").exists())
+                pdf_rec = next(r for r in fres["fetched"] if r["id"] == "s3")
+                self.assertTrue(pdf_rec["file"].endswith(".pdf"))
+                self.assertTrue(pdf_rec["binary"])
 
                 vres = cg.verify_cache(state, cdir)
-                self.assertTrue(vres["strict_ok"])
+                self.assertTrue(vres["ok"])
+                self.assertFalse(vres["strict_ok"])  # PDF is binary without extracted text
                 self.assertEqual(vres["counts"]["exact"], 1)
+                self.assertEqual(vres["counts"]["binary_cache"], 1)
                 self.assertTrue(vres["sources"]["s2"]["walled"])
+                self.assertFalse(vres["sources"]["s3"]["walled"])
         finally:
             server.shutdown()
             server.server_close()

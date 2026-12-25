@@ -871,6 +871,42 @@ def _slugify_ref(text, max_len=36):
     return (s[:max_len].rstrip("-")) or "source"
 
 
+def _decompress_http_bytes(raw_bytes, content_encoding=""):
+    enc = (content_encoding or "").lower()
+    if "gzip" in enc or raw_bytes[:2] == b"\x1f\x8b":
+        import gzip
+        try:
+            return gzip.decompress(raw_bytes)
+        except OSError:
+            return raw_bytes
+    if "deflate" in enc:
+        import zlib
+        for wbits in (zlib.MAX_WBITS, -zlib.MAX_WBITS):
+            try:
+                return zlib.decompress(raw_bytes, wbits)
+            except zlib.error:
+                pass
+    return raw_bytes
+
+
+def _decode_bytes(raw_bytes, charset=None):
+    for enc in ([charset] if charset else []) + ["utf-8"]:
+        try:
+            return raw_bytes.decode(enc)
+        except (LookupError, UnicodeDecodeError):
+            pass
+    return raw_bytes.decode("utf-8", errors="replace")
+
+
+def _is_binary_artifact(path, raw_bytes, content_type=""):
+    ctype = (content_type or "").lower()
+    if ctype == "application/pdf" or path.suffix.lower() == ".pdf":
+        return True
+    if raw_bytes.startswith(b"%PDF-"):
+        return True
+    return bool(ctype and not (ctype.startswith("text/") or "html" in ctype or "xml" in ctype or "json" in ctype))
+
+
 def _discover_cache_files(cache_dir):
     """Find cached source artifacts by index.json or <sid>-* / <sid>.* prefix."""
     cdir = Path(cache_dir)
@@ -899,19 +935,19 @@ def _discover_cache_files(cache_dir):
         rec["files"].append(p)
         if p.name.endswith(".dom.txt"):
             rec["dom"] = p
-        elif rec["primary"] is None or p.suffix.lower() in (".html", ".htm"):
+        elif rec["primary"] is None or p.suffix.lower() in (".html", ".htm", ".pdf"):
             rec["primary"] = p
 
     out = {}
     for sid, rec in found.items():
         primary = rec["primary"] or rec["files"][0]
         raw_bytes = primary.read_bytes()
-        raw_text = raw_bytes.decode("utf-8", errors="replace")
-        norm_text = _norm_cache_text(raw_text)
+        meta = idx_meta.get(sid, {})
+        binary = bool(meta.get("binary")) or _is_binary_artifact(primary, raw_bytes, meta.get("content_type", ""))
+        norm_text = "" if binary else _norm_cache_text(_decode_bytes(raw_bytes, meta.get("charset")))
         dom_text = ""
         if rec["dom"] and rec["dom"].exists():
             dom_text = _norm_cache_text(rec["dom"].read_text(encoding="utf-8", errors="replace"))
-        meta = idx_meta.get(sid, {})
         status = meta.get("status")
         out[sid] = {
             "file": primary.name,
@@ -920,7 +956,8 @@ def _discover_cache_files(cache_dir):
             "sha256": hashlib.sha256(raw_bytes).hexdigest(),
             "bytes": len(raw_bytes),
             "status": status,
-            "walled": bool(meta.get("walled")) or _looks_walled(status, norm_text),
+            "binary": binary,
+            "walled": False if binary else (bool(meta.get("walled")) or _looks_walled(status, norm_text)),
             "norm_text": norm_text,
             "dom_norm_text": dom_text,
         }
@@ -939,8 +976,7 @@ def _fetch_dom_playwright(url, timeout_ms=25000):
             page = browser.new_page()
             page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
             page.wait_for_timeout(1200)
-            text = page.evaluate("() => (document.body && document.body.innerText) || ''")
-            return text
+            return page.evaluate("() => (document.body && document.body.innerText) || ''")
         except Exception:
             return None
         finally:
@@ -949,8 +985,8 @@ def _fetch_dom_playwright(url, timeout_ms=25000):
 
 def fetch_sources(state, cache_dir, refresh=False, use_dom=False, timeout=20):
     """Archive every source URL in state into cache_dir with SHA-256 receipts,
-    HTTP block detection (WALLED), and optional Playwright headless-DOM text
-    fallback for JS-heavy pages."""
+    gzip/deflate + charset handling, binary/PDF awareness, HTTP block detection
+    (WALLED), and optional Playwright headless-DOM fallback for JS shells."""
     import urllib.error
     import urllib.request
 
@@ -979,30 +1015,33 @@ def fetch_sources(state, cache_dir, refresh=False, use_dom=False, timeout=20):
             continue
         if not refresh and sid in existing:
             ex = existing[sid]
+            prev = index_rows.get(sid, {})
             index_rows[sid] = {
                 "id": sid, "url": url, "file": ex["file"],
                 "dom_file": ex["dom_file"], "sha256": ex["sha256"],
                 "bytes": ex["bytes"], "status": ex["status"],
-                "walled": ex["walled"], "fetched_at": index_rows.get(sid, {}).get("fetched_at", date.today().isoformat()),
+                "binary": ex["binary"], "walled": ex["walled"],
+                "fetched_at": prev.get("fetched_at", date.today().isoformat()),
             }
             skipped.append({"source": sid, "file": ex["file"], "reason": "cached"})
             continue
 
-        slug = _slugify_ref(s.get("ref", sid))
-        fname = "%s-%s.html" % (sid, slug)
-        fpath = cdir / fname
-        status, raw_bytes = None, b""
+        status, raw_bytes, headers, final_url = None, b"", None, url
         try:
             req = urllib.request.Request(url, headers={
                 "User-Agent": ua,
-                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept": "text/html,application/xhtml+xml,application/pdf,*/*;q=0.8",
                 "Accept-Language": "en-US,en;q=0.9",
+                "Accept-Encoding": "gzip, deflate",
             })
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 status = getattr(resp, "status", 200)
+                headers = resp.headers
+                final_url = resp.geturl() or url
                 raw_bytes = resp.read()
         except urllib.error.HTTPError as err:
             status = err.code
+            headers = err.headers
             try:
                 raw_bytes = err.read()
             except Exception:
@@ -1011,18 +1050,30 @@ def fetch_sources(state, cache_dir, refresh=False, use_dom=False, timeout=20):
             errors.append({"source": sid, "url": url, "error": str(exc)})
             continue
 
+        cenc = headers.get("Content-Encoding", "") if headers else ""
+        ctype = headers.get_content_type() if headers else ""
+        charset = headers.get_content_charset() if headers else None
+        raw_bytes = _decompress_http_bytes(raw_bytes, cenc)
+
+        slug = _slugify_ref(s.get("ref", sid))
+        is_pdf = (ctype or "").lower() == "application/pdf" or raw_bytes.startswith(b"%PDF-")
+        ext = ".pdf" if is_pdf else ".html"
+        fname = "%s-%s%s" % (sid, slug, ext)
+        fpath = cdir / fname
         fpath.write_bytes(raw_bytes)
-        raw_text = raw_bytes.decode("utf-8", errors="replace")
-        norm_text = _norm_cache_text(raw_text)
-        is_walled = _looks_walled(status, norm_text)
+
+        binary = _is_binary_artifact(fpath, raw_bytes, ctype)
+        raw_text = "" if binary else _decode_bytes(raw_bytes, charset)
+        norm_text = "" if binary else _norm_cache_text(raw_text)
+        is_walled = False if binary else _looks_walled(status, norm_text)
 
         dom_file = None
-        needs_dom = use_dom or (
+        needs_dom = (not binary) and (use_dom or (
             status == 200 and not is_walled
             and len(norm_text) < 250 and "<script" in raw_text.lower()
-        )
+        ))
         if needs_dom:
-            dom_txt = _fetch_dom_playwright(url)
+            dom_txt = _fetch_dom_playwright(final_url)
             if dom_txt and dom_txt.strip():
                 dom_name = "%s-%s.dom.txt" % (sid, slug)
                 (cdir / dom_name).write_text(dom_txt, encoding="utf-8")
@@ -1031,9 +1082,12 @@ def fetch_sources(state, cache_dir, refresh=False, use_dom=False, timeout=20):
         sha = hashlib.sha256(raw_bytes).hexdigest()
         rec = {
             "id": sid, "url": url, "file": fname, "dom_file": dom_file,
-            "status": status, "sha256": sha, "bytes": len(raw_bytes),
+            "status": status, "content_type": ctype or None, "charset": charset,
+            "binary": binary, "sha256": sha, "bytes": len(raw_bytes),
             "walled": is_walled, "fetched_at": date.today().isoformat(),
         }
+        if final_url != url:
+            rec["final_url"] = final_url
         index_rows[sid] = rec
         if is_walled:
             walled.append({"source": sid, "status": status, "file": fname,
@@ -1060,7 +1114,8 @@ def verify_cache(state, cache_dir):
     cached = _discover_cache_files(cache_dir)
     checks = []
     counts = {"exact": 0, "segmented": 0, "drifted": 0,
-              "missing_cache": 0, "walled_cache": 0, "no_quote": 0}
+              "missing_cache": 0, "walled_cache": 0, "binary_cache": 0,
+              "no_quote": 0}
 
     def check_item(kind, claim, sid, quote):
         c = cached.get(sid)
@@ -1079,6 +1134,12 @@ def verify_cache(state, cache_dir):
             counts["walled_cache"] += 1
             checks.append({"kind": kind, "claim": claim, "source": sid,
                            "status": "WALLED_CACHE", "ok": False,
+                           "file": c["file"], "sha256": c["sha256"][:12]})
+            return
+        if c["binary"] and not c["dom_norm_text"]:
+            counts["binary_cache"] += 1
+            checks.append({"kind": kind, "claim": claim, "source": sid,
+                           "status": "BINARY_CACHE", "ok": True,
                            "file": c["file"], "sha256": c["sha256"][:12]})
             return
         status, miss = _match_quote_in_text(quote, c["norm_text"])
@@ -1111,6 +1172,7 @@ def verify_cache(state, cache_dir):
             "dom_file": c["dom_file"],
             "sha256": c["sha256"][:12],
             "bytes": c["bytes"],
+            "binary": c["binary"],
             "walled": c["walled"],
         }
         for sid, c in cached.items()
@@ -1118,7 +1180,7 @@ def verify_cache(state, cache_dir):
     return {
         "ok": counts["drifted"] == 0 and counts["walled_cache"] == 0,
         "strict_ok": (counts["drifted"] == 0 and counts["walled_cache"] == 0
-                      and counts["missing_cache"] == 0),
+                      and counts["missing_cache"] == 0 and counts["binary_cache"] == 0),
         "cache_dir": str(cache_dir),
         "counts": counts,
         "sources": sources_summary,
@@ -1130,7 +1192,7 @@ def verify_cache(state, cache_dir):
 # RENDER  (state -> one self-contained scannable page + copy-all text)
 # =====================================================================
 
-_CSS = """
+_LIGHT_VARS = """
 :root {
   --ink:#1f1b16; --ink2:#463e35; --paper:#f6f3ec; --card:#fffdf9;
   --surface:#efeae0; --line:#dfd7c7; --muted:#786c5e;
@@ -1143,6 +1205,110 @@ _CSS = """
   --sans:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
   --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
+"""
+
+_SVG_CSS = """
+svg .card-bg { fill:var(--card); stroke:var(--line); stroke-width:1.1; }
+svg .card-bar { fill:var(--line); }
+svg .card-div { stroke:var(--line); stroke-width:1; opacity:.75; }
+svg .card-rcpt { transition:opacity .35s ease; }
+svg .card-rcpt-tx { font-family:var(--mono); font-size:10px; font-weight:650;
+  fill:var(--muted); }
+svg .card-rcpt-tx.rf-ok { fill:var(--ok); }
+svg .card-rcpt-tx.rf-bad { fill:var(--bad); font-weight:750; }
+svg .card-rcpt-tx.rf-drv { fill:var(--drv); }
+svg .card-rcpt-tx.rf-mid { fill:var(--mid); }
+svg .n-live .card-bg { stroke:color-mix(in srgb, var(--ok) 45%, var(--line)); }
+svg .n-live .card-bar { fill:var(--ok); }
+svg .n-root .card-bg { stroke:var(--accent); stroke-width:1.6;
+  fill:color-mix(in srgb, var(--accent) 5%, var(--card)); }
+svg .n-root .card-bar { fill:var(--accent); }
+svg .n-attack .card-bg { stroke:color-mix(in srgb, var(--mid) 55%, var(--line));
+  fill:color-mix(in srgb, var(--mid) 4%, var(--card)); }
+svg .n-attack .card-bar { fill:var(--mid); }
+svg .n-computed .card-bg { stroke:color-mix(in srgb, var(--drv) 50%, var(--line));
+  fill:color-mix(in srgb, var(--drv) 4%, var(--card)); }
+svg .n-computed .card-bar { fill:var(--drv); }
+svg .n-linch .card-bg { stroke-width:2; }
+svg .n-hole .card-bg { stroke:var(--bad); stroke-dasharray:5 3;
+  fill:color-mix(in srgb, var(--bad) 5%, var(--card)); }
+svg .n-hole .card-bar { fill:var(--bad); }
+svg .n-dead .card-bg { stroke:var(--bad); stroke-width:2.4;
+  fill:color-mix(in srgb, var(--bad) 8%, var(--card)); }
+svg .n-dead .card-bar { fill:var(--bad); }
+svg .ctext { fill:var(--ink); font-family:var(--sans); font-size:11.8px;
+  font-weight:450; }
+svg .n-root .ctext { font-weight:600; }
+svg .nid { fill:var(--muted); font-family:var(--mono); font-weight:700;
+  font-size:11px; }
+svg .pill-bg { fill:var(--surface); }
+svg .pill-tx { font-family:var(--mono); font-size:8.5px; font-weight:700;
+  letter-spacing:.04em; fill:var(--muted); }
+svg .pill-linch .pill-bg { fill:var(--ok-soft); }
+svg .pill-linch .pill-tx { fill:var(--ok); }
+svg .pill-attack .pill-bg { fill:var(--mid-soft); }
+svg .pill-attack .pill-tx { fill:var(--mid); }
+svg .pill-computed .pill-bg { fill:var(--drv-soft); }
+svg .pill-computed .pill-tx { fill:var(--drv); }
+svg .pill-dead .pill-bg, svg .pill-hole .pill-bg { fill:var(--bad-soft); }
+svg .pill-dead .pill-tx, svg .pill-hole .pill-tx { fill:var(--bad); }
+svg.svg-compact .nid { font-size:12.5px; }
+svg.svg-compact .ctext { font-size:13.2px; font-weight:480; }
+svg.svg-compact .n-root .ctext { font-size:14.5px; font-weight:650; }
+svg.svg-compact .pill-tx { font-size:9.5px; }
+svg.svg-compact .card-rcpt-tx { font-size:11px; }
+svg.svg-compact .shelf-lbl { font-size:10.5px; }
+svg.svg-compact .schip .sid { font-size:12px; }
+svg.svg-compact .schip .sgr { font-size:9.5px; }
+svg.svg-compact .schip .sref { font-size:11.6px; }
+svg .e-need { fill:none; stroke:color-mix(in srgb, var(--muted) 45%, var(--line));
+  stroke-width:1.6; stroke-linecap:round; }
+svg .e-attack { fill:none; stroke:var(--mid); stroke-width:1.7;
+  stroke-dasharray:6 4; stroke-linecap:round; }
+svg .e-derive { fill:none; stroke:var(--drv); stroke-width:1.7;
+  stroke-dasharray:4 3; opacity:.88; stroke-linecap:round; }
+svg .e-ground { fill:none; stroke-width:1.2; stroke-dasharray:2 4;
+  opacity:.18; stroke-linecap:round; }
+svg.has-hover .e-ground:not(.dim) { opacity:.85; stroke-width:1.7; }
+svg .g-live { stroke:var(--ok); }
+svg .g-so { stroke:var(--bad); opacity:.88; stroke-width:1.8; }
+svg .g-mid { stroke:var(--muted); }
+svg .e-dead { stroke:var(--bad); stroke-width:2.6; opacity:1; }
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .ctext,
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .nid,
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-rcpt,
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bar { opacity:.52; }
+svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bg { stroke-opacity:.42; }
+svg:has(.e-dead) .e-need:not(.e-dead) { opacity:.35; }
+svg.has-hover .node:not(.dim) .ctext,
+svg.has-hover .node:not(.dim) .nid,
+svg.has-hover .node:not(.dim) .card-rcpt,
+svg.has-hover .node:not(.dim) .card-bar,
+svg.has-hover .e-need:not(.dim) { opacity:1; }
+svg.has-hover .node:not(.dim) .card-bg { stroke-opacity:1; }
+.replaying .node:not(.n-live):not(.n-hole):not(.n-dead):not(.n-eval) .card-rcpt { opacity:0; }
+svg .shelf-line { stroke:var(--line); stroke-width:1; stroke-dasharray:3 3; }
+svg .shelf-lbl { fill:var(--muted); font-family:var(--mono); font-size:9.5px;
+  font-weight:700; letter-spacing:.12em; }
+svg .schip .scard { fill:var(--paper); stroke:var(--line); stroke-width:1.1; }
+svg .schip.live .scard { stroke:color-mix(in srgb, var(--ok) 50%, var(--line)); }
+svg .schip.walled .scard { stroke:color-mix(in srgb, var(--mid) 55%, var(--line)); }
+svg .schip.so .scard { stroke:var(--bad); stroke-width:1.5; }
+svg .schip .sdot { fill:var(--muted); }
+svg .schip.live .sdot { fill:var(--ok); }
+svg .schip.walled .sdot { fill:var(--mid); }
+svg .schip.so .sdot { fill:var(--bad); }
+svg .schip .sid { fill:var(--ink); font-family:var(--mono); font-size:11px;
+  font-weight:700; }
+svg .schip .sgr { fill:var(--muted); font-family:var(--mono); font-size:8.5px;
+  font-weight:700; letter-spacing:.04em; }
+svg .schip.live .sgr { fill:var(--ok); }
+svg .schip.walled .sgr { fill:var(--mid); }
+svg .schip.so .sgr { fill:var(--bad); }
+svg .schip .sref { fill:var(--ink2); font-family:var(--sans); font-size:10.5px; }
+"""
+
+_CSS = _LIGHT_VARS + """
 @media (prefers-color-scheme: dark) {
   :root {
     --ink:#ede7dc; --ink2:#c7bfb1; --paper:#141210; --card:#1d1a16;
@@ -1290,104 +1456,7 @@ li:target > .claim-line { background:var(--accent-soft); }
   background:var(--card); border:2px solid var(--ok); }
 .lgbox.hole { border-color:var(--bad); border-style:dashed; }
 .lgbox.root { border-color:var(--accent); }
-svg .card-bg { fill:var(--card); stroke:var(--line); stroke-width:1.1; }
-svg .card-bar { fill:var(--line); }
-svg .card-div { stroke:var(--line); stroke-width:1; opacity:.75; }
-svg .card-rcpt { transition:opacity .35s ease; }
-svg .card-rcpt-tx { font-family:var(--mono); font-size:10px; font-weight:650;
-  fill:var(--muted); }
-svg .card-rcpt-tx.rf-ok { fill:var(--ok); }
-svg .card-rcpt-tx.rf-bad { fill:var(--bad); font-weight:750; }
-svg .card-rcpt-tx.rf-drv { fill:var(--drv); }
-svg .card-rcpt-tx.rf-mid { fill:var(--mid); }
-svg .n-live .card-bg { stroke:color-mix(in srgb, var(--ok) 45%, var(--line)); }
-svg .n-live .card-bar { fill:var(--ok); }
-svg .n-root .card-bg { stroke:var(--accent); stroke-width:1.6;
-  fill:color-mix(in srgb, var(--accent) 5%, var(--card)); }
-svg .n-root .card-bar { fill:var(--accent); }
-svg .n-attack .card-bg { stroke:color-mix(in srgb, var(--mid) 55%, var(--line));
-  fill:color-mix(in srgb, var(--mid) 4%, var(--card)); }
-svg .n-attack .card-bar { fill:var(--mid); }
-svg .n-computed .card-bg { stroke:color-mix(in srgb, var(--drv) 50%, var(--line));
-  fill:color-mix(in srgb, var(--drv) 4%, var(--card)); }
-svg .n-computed .card-bar { fill:var(--drv); }
-svg .n-linch .card-bg { stroke-width:2; }
-svg .n-hole .card-bg { stroke:var(--bad); stroke-dasharray:5 3;
-  fill:color-mix(in srgb, var(--bad) 5%, var(--card)); }
-svg .n-hole .card-bar { fill:var(--bad); }
-svg .n-dead .card-bg { stroke:var(--bad); stroke-width:2.4;
-  fill:color-mix(in srgb, var(--bad) 8%, var(--card)); }
-svg .n-dead .card-bar { fill:var(--bad); }
-svg .ctext { fill:var(--ink); font-family:var(--sans); font-size:11.8px;
-  font-weight:450; }
-svg .n-root .ctext { font-weight:600; }
-svg .nid { fill:var(--muted); font-family:var(--mono); font-weight:700;
-  font-size:11px; }
-svg .pill-bg { fill:var(--surface); }
-svg .pill-tx { font-family:var(--mono); font-size:8.5px; font-weight:700;
-  letter-spacing:.04em; fill:var(--muted); }
-svg .pill-linch .pill-bg { fill:var(--ok-soft); }
-svg .pill-linch .pill-tx { fill:var(--ok); }
-svg .pill-attack .pill-bg { fill:var(--mid-soft); }
-svg .pill-attack .pill-tx { fill:var(--mid); }
-svg .pill-computed .pill-bg { fill:var(--drv-soft); }
-svg .pill-computed .pill-tx { fill:var(--drv); }
-svg .pill-dead .pill-bg, svg .pill-hole .pill-bg { fill:var(--bad-soft); }
-svg .pill-dead .pill-tx, svg .pill-hole .pill-tx { fill:var(--bad); }
-svg.svg-compact .nid { font-size:12.5px; }
-svg.svg-compact .ctext { font-size:13.2px; font-weight:480; }
-svg.svg-compact .n-root .ctext { font-size:14.5px; font-weight:650; }
-svg.svg-compact .pill-tx { font-size:9.5px; }
-svg.svg-compact .card-rcpt-tx { font-size:11px; }
-svg.svg-compact .shelf-lbl { font-size:10.5px; }
-svg.svg-compact .schip .sid { font-size:12px; }
-svg.svg-compact .schip .sgr { font-size:9.5px; }
-svg.svg-compact .schip .sref { font-size:11.6px; }
-svg .e-need { fill:none; stroke:color-mix(in srgb, var(--muted) 45%, var(--line));
-  stroke-width:1.6; stroke-linecap:round; }
-svg .e-attack { fill:none; stroke:var(--mid); stroke-width:1.7;
-  stroke-dasharray:6 4; stroke-linecap:round; }
-svg .e-derive { fill:none; stroke:var(--drv); stroke-width:1.7;
-  stroke-dasharray:4 3; opacity:.88; stroke-linecap:round; }
-svg .e-ground { fill:none; stroke-width:1.2; stroke-dasharray:2 4;
-  opacity:.18; stroke-linecap:round; }
-svg.has-hover .e-ground:not(.dim) { opacity:.85; stroke-width:1.7; }
-svg .g-live { stroke:var(--ok); }
-svg .g-so { stroke:var(--bad); opacity:.88; stroke-width:1.8; }
-svg .g-mid { stroke:var(--muted); }
-svg .e-dead { stroke:var(--bad); stroke-width:2.6; opacity:1; }
-svg:has(.n-dead) .node:not(.n-dead):not(.now) .ctext,
-svg:has(.n-dead) .node:not(.n-dead):not(.now) .nid,
-svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-rcpt,
-svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bar { opacity:.52; }
-svg:has(.n-dead) .node:not(.n-dead):not(.now) .card-bg { stroke-opacity:.42; }
-svg:has(.e-dead) .e-need:not(.e-dead) { opacity:.35; }
-svg.has-hover .node:not(.dim) .ctext,
-svg.has-hover .node:not(.dim) .nid,
-svg.has-hover .node:not(.dim) .card-rcpt,
-svg.has-hover .node:not(.dim) .card-bar,
-svg.has-hover .e-need:not(.dim) { opacity:1; }
-svg.has-hover .node:not(.dim) .card-bg { stroke-opacity:1; }
-.replaying .node:not(.n-live):not(.n-hole):not(.n-dead):not(.n-eval) .card-rcpt { opacity:0; }
-svg .shelf-line { stroke:var(--line); stroke-width:1; stroke-dasharray:3 3; }
-svg .shelf-lbl { fill:var(--muted); font-family:var(--mono); font-size:9.5px;
-  font-weight:700; letter-spacing:.12em; }
-svg .schip .scard { fill:var(--paper); stroke:var(--line); stroke-width:1.1; }
-svg .schip.live .scard { stroke:color-mix(in srgb, var(--ok) 50%, var(--line)); }
-svg .schip.walled .scard { stroke:color-mix(in srgb, var(--mid) 55%, var(--line)); }
-svg .schip.so .scard { stroke:var(--bad); stroke-width:1.5; }
-svg .schip .sdot { fill:var(--muted); }
-svg .schip.live .sdot { fill:var(--ok); }
-svg .schip.walled .sdot { fill:var(--mid); }
-svg .schip.so .sdot { fill:var(--bad); }
-svg .schip .sid { fill:var(--ink); font-family:var(--mono); font-size:11px;
-  font-weight:700; }
-svg .schip .sgr { fill:var(--muted); font-family:var(--mono); font-size:8.5px;
-  font-weight:700; letter-spacing:.04em; }
-svg .schip.live .sgr { fill:var(--ok); }
-svg .schip.walled .sgr { fill:var(--mid); }
-svg .schip.so .sgr { fill:var(--bad); }
-svg .schip .sref { fill:var(--ink2); font-family:var(--sans); font-size:10.5px; }
+""" + _SVG_CSS + """
 .mapwrap a[data-id] { transition:opacity .25s ease; }
 .mapwrap a[data-id]:hover .card-bg,
 .mapwrap a[data-id]:hover .scard { stroke-width:2; }
@@ -2359,67 +2428,12 @@ def _svg_map(state):
             % (width, height, width, body, legend))
 
 
-# Standalone export palette for bare .svg files on warm editorial paper
-_MAP_LIGHT_CSS = """
- .card-bg { fill:#fffdf9; stroke:#dfd7c7; stroke-width:1.1; }
- .card-bar { fill:#dfd7c7; }
- .card-div { stroke:#dfd7c7; stroke-width:1; opacity:.75; }
- .card-rcpt-tx { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:10px; font-weight:650; fill:#786c5e; }
- .card-rcpt-tx.rf-ok { fill:#0f766e; }
- .card-rcpt-tx.rf-bad { fill:#b91c1c; font-weight:750; }
- .card-rcpt-tx.rf-drv { fill:#4338ca; }
- .card-rcpt-tx.rf-mid { fill:#b45309; }
- .n-live .card-bg { stroke:#81c3bc; }
- .n-live .card-bar { fill:#0f766e; }
- .n-root .card-bg { fill:#fdf5ef; stroke:#c85a1e; stroke-width:1.6; }
- .n-root .card-bar { fill:#c85a1e; }
- .n-attack .card-bg { fill:#fdf8ee; stroke:#d4a056; }
- .n-attack .card-bar { fill:#b45309; }
- .n-computed .card-bg { fill:#f4f3fc; stroke:#8f89dc; }
- .n-computed .card-bar { fill:#4338ca; }
- .n-linch .card-bg { stroke-width:2; }
- .n-hole .card-bg { fill:#fdf2f2; stroke:#b91c1c; stroke-dasharray:5 3; }
- .n-hole .card-bar { fill:#b91c1c; }
- .n-dead .card-bg { fill:#fceeee; stroke:#b91c1c; stroke-width:2.4; }
- .n-dead .card-bar { fill:#b91c1c; }
- .ctext { fill:#1f1b16; font-family:Inter,-apple-system,Segoe UI,sans-serif; font-size:11.8px; }
- .n-root .ctext { font-weight:600; }
- .nid { fill:#786c5e; font-family:ui-monospace,Menlo,Consolas,monospace; font-weight:700; font-size:11px; }
- .pill-bg { fill:#efeae0; }
- .pill-tx { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:8.5px; font-weight:700; fill:#786c5e; }
- .pill-linch .pill-bg { fill:#e5f4f2; } .pill-linch .pill-tx { fill:#0f766e; }
- .pill-attack .pill-bg { fill:#faefd9; } .pill-attack .pill-tx { fill:#b45309; }
- .pill-computed .pill-bg { fill:#ebeafa; } .pill-computed .pill-tx { fill:#4338ca; }
- .pill-dead .pill-bg, .pill-hole .pill-bg { fill:#fbe6e6; }
- .pill-dead .pill-tx, .pill-hole .pill-tx { fill:#b91c1c; }
- .svg-compact .nid { font-size:12.5px; }
- .svg-compact .ctext { font-size:13.2px; }
- .svg-compact .n-root .ctext { font-size:14.5px; font-weight:650; }
- .svg-compact .pill-tx { font-size:9.5px; }
- .svg-compact .card-rcpt-tx { font-size:11px; }
- .svg-compact .schip .sid { font-size:12px; }
- .svg-compact .schip .sgr { font-size:9.5px; }
- .svg-compact .schip .sref { font-size:11.6px; }
- .e-need { fill:none; stroke:#b5aa98; stroke-width:1.6; stroke-linecap:round; }
- .e-attack { fill:none; stroke:#b45309; stroke-width:1.7; stroke-dasharray:6 4; stroke-linecap:round; }
- .e-derive { fill:none; stroke:#4338ca; stroke-width:1.7; stroke-dasharray:4 3; opacity:.88; }
- .e-dead { stroke:#b91c1c; stroke-width:2.6; }
- .e-ground { fill:none; stroke-width:1.2; stroke-dasharray:2 4; opacity:.18; }
- .g-live { stroke:#0f766e; } .g-so { stroke:#b91c1c; opacity:.88; stroke-width:1.8; }
- .g-mid { stroke:#786c5e; }
- .shelf-line { stroke:#dfd7c7; stroke-width:1; stroke-dasharray:3 3; }
- .shelf-lbl { fill:#786c5e; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:9.5px; font-weight:700; letter-spacing:.12em; }
- .schip .scard { fill:#f6f3ec; stroke:#dfd7c7; stroke-width:1.1; }
- .schip.live .scard { stroke:#81c3bc; } .schip.walled .scard { stroke:#d4a056; }
- .schip.so .scard { stroke:#b91c1c; stroke-width:1.5; }
- .schip .sdot { fill:#786c5e; } .schip.live .sdot { fill:#0f766e; }
- .schip.walled .sdot { fill:#b45309; } .schip.so .sdot { fill:#b91c1c; }
- .schip .sid { fill:#1f1b16; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11px; font-weight:700; }
- .schip .sgr { fill:#786c5e; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:8.5px; font-weight:700; }
- .schip.live .sgr { fill:#0f766e; } .schip.walled .sgr { fill:#b45309; } .schip.so .sgr { fill:#b91c1c; }
- .schip .sref { fill:#463e35; font-family:Inter,-apple-system,Segoe UI,sans-serif; font-size:10.5px; }
- .maplegend { fill:#786c5e; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11px; }
-"""
+# Standalone export palette reuses the exact same light variables + SVG rules
+_MAP_LIGHT_CSS = (
+    _LIGHT_VARS
+    + _SVG_CSS
+    + "\n.maplegend { fill:var(--muted); font-family:var(--mono); font-size:11px; }\n"
+)
 
 
 def _replay_steps(state, compact=False):
@@ -2441,133 +2455,17 @@ def _replay_steps(state, compact=False):
     gmap = {"LIVE": "live", "WALLED": "walled",
             "SAYS_OTHERWISE": "so", "DEAD": "dead"}
 
-    if compact:
-        S("INTAKE", 'Hypothesis: "%s"' % _clip_line(root["text"], 110),
-          show=["mn-" + root["id"]], focus=["mn-" + root["id"]])
-        queue, seen = [root["id"]], {root["id"]}
-        while queue:
-            c = queue.pop(0)
-            for k in need_children(state, c):
-                if k in seen:
-                    continue
-                seen.add(k)
-                queue.append(k)
-                S("DECOMPOSE", '%s needs %s: "%s"' % (c, k, _clip_line(node(state, k)["text"], 90)),
-                  show=["me-%s-%s" % (c, k), "mn-" + k], focus=["mn-" + k])
-            for a in attackers_of(state, c):
-                if a in seen:
-                    continue
-                seen.add(a)
-                queue.append(a)
-                S("ATTACK", 'Objection %s vs %s: "%s"' % (a, c, _clip_line(node(state, a)["text"], 86)),
-                  show=["me-%s-%s" % (c, a), "mn-" + a], focus=["mn-" + a])
-        if state["linchpin"]:
-            lp = state["linchpin"][-1]
-            S("LINCHPIN", "%s marked LINCHPIN (load-bearing premise)." % lp,
-              cls=[["mn-" + lp, "n-linch"]], focus=["mn-" + lp])
-        if state["sources"]:
-            s_shows = ["mc-" + s["id"] for s in state["sources"]]
-            S("REGISTER", "Registered %d candidate source%s (ungraded)."
-              % (len(s_shows), "" if len(s_shows) == 1 else "s"),
-              show=s_shows, focus=s_shows)
-        # Group ground edges by source so each beat visibly wires + grades + lights cards
-        by_src, gcounts = {}, {}
-        for e in state["edges"]:
-            if e["kind"] == "ground":
-                gid = _ground_edge_id(gcounts, e["claim"], e["source"])
-                by_src.setdefault(e["source"], []).append((e["claim"], gid, e))
-        for s in state["sources"]:
-            sid = s["id"]
-            attached = by_src.get(sid, [])
-            rec = latest_grade_rec(state, sid)
-            g = rec.get("grade", "ungraded") if rec else None
-            if not attached and not g:
-                continue
-            show = [gid for _, gid, _ in attached]
-            cls = [["mc-" + sid, gmap.get(g, "dead")]] if g else []
-            live_claims, contra_claims, all_claims = [], [], []
-            for cid, _, _ in attached:
-                if cid not in all_claims:
-                    all_claims.append(cid)
-                cg = latest_grade(state, sid, cid)
-                if cg == "LIVE" and cid not in live_claims:
-                    live_claims.append(cid)
-                    cls.append(["mn-" + cid, "n-live"])
-                elif cg == "SAYS_OTHERWISE" and cid not in contra_claims:
-                    contra_claims.append(cid)
-            ref_s = _short_source_ref(s.get("ref", ""), max_chars=36)
-            if contra_claims:
-                cap = "%s (%s): SAYS_OTHERWISE on %s" % (sid, ref_s, ", ".join(contra_claims))
-            elif live_claims:
-                cap = "%s (%s): LIVE -> grounds %s" % (sid, ref_s, ", ".join(live_claims))
-            elif g == "WALLED":
-                cap = "%s (%s): WALLED (blocked; grounds nothing)" % (sid, ref_s)
-            elif all_claims:
-                cap = "%s (%s): %s on %s" % (sid, ref_s, g or "ungraded", ", ".join(all_claims))
-            else:
-                cap = "%s (%s): graded %s" % (sid, ref_s, g)
-            focus = ["mc-" + sid] + ["mn-" + cid for cid in all_claims]
-            S("GROUND", cap, show=show, cls=cls, focus=focus)
-        for h in state["holes"]:
-            S("HOLE", "%s declared HOLE: %s" % (h["claim"], _clip_line(h["why"], 82)),
-              cls=[["mn-" + h["claim"], "n-hole"]], focus=["mn-" + h["claim"]])
-        for n in state["nodes"]:
-            if n.get("kind") != "computed":
-                continue
-            cid = n["id"]
-            deriv = n.get("derivation") or {}
-            inputs = computed_inputs(state, cid)
-            has_expr, val, err = computed_eval(state, cid)
-            ev = (" -> ERROR: %s" % err if err is not None
-                  else " -> %s" % val) if has_expr else ""
-            cap = "%s (%s): %s%s" % (
-                cid, ", ".join(inputs), _clip_line(deriv.get("formula", ""), 60), ev)
-            show = ["md-%s-%s" % (cid, inp) for inp in inputs]
-            cls = [["mn-" + cid, "n-eval"]]
-            if _live_grounded(state, cid):
-                cls.append(["mn-" + cid, "n-live"])
-            S("COMPUTE", cap, show=show, cls=cls,
-              focus=["mn-" + cid] + ["mn-" + inp for inp in inputs])
-        res = try_close(state)
-        if res[0] == "CLOSED":
-            S("CLOSE", "CLOSED: all premises grounded, objections answered, linchpin holds.",
-              cls=[["mn-" + root["id"], "n-eval"]], focus=["mn-" + root["id"]])
-        elif res[0] == "BROKEN":
-            need_par = {e["dst"]: e["src"] for e in state["edges"] if e["kind"] == "need"}
-            seen_dead, cur = {res[1]}, res[1]
-            cls = [["mn-" + res[1], "n-dead"]]
-            while cur in need_par and need_par[cur] not in seen_dead:
-                cls += [["me-%s-%s" % (need_par[cur], cur), "e-dead"],
-                        ["mn-" + need_par[cur], "n-dead"]]
-                seen_dead.add(need_par[cur])
-                cur = need_par[cur]
-            S("BROKEN", "BROKEN at %s (%s). Stopped before any prose." % (res[1], res[2]),
-              cls=cls, focus=["mn-" + res[1]])
-        done_specs = [t for t in state["trail"] if t.get("event") == "spec_done"]
-        if done_specs:
-            tot_sent = sum(int(t.get("extracted", 0)) for t in done_specs
-                           if str(t.get("extracted", "")).isdigit())
-            S("COMPOSE", "%d passage%s drafted & passed all 5 check layers (%d sentences traced)."
-              % (len(done_specs), "" if len(done_specs) == 1 else "s", tot_sent))
-        v = verdict(state)
-        if v.startswith("SUPPORTED"):
-            n_kids = len(need_children(state, root["id"]))
-            vcap = "%s · %d/%d premises live-grounded, linchpin holds." % (v, n_kids, n_kids)
-        elif v.startswith("REFUTED"):
-            vcap = "%s · Graph broke in phase 1 before any prose." % v
-        else:
-            vcap = "%s · Burden of proof is not yet settled." % v
-        S("VERDICT", vcap)
-        return steps
-
-    # Full granular audit timeline (desktop interactive replay)
-    S("INTAKE", 'One falsifiable sentence: "%s". A reader can disagree; '
-      'the run may now begin.' % root["text"],
+    S("INTAKE",
+      ('Hypothesis: "%s"' % _clip_line(root["text"], 110) if compact else
+       'One falsifiable sentence: "%s". A reader can disagree; the run may now begin.' % root["text"]),
       show=["mn-" + root["id"]], focus=["mn-" + root["id"]])
-    for s in state["sources"]:
-        S("REGISTER", "%s: %s. Guess at what it might bear on: %s. "
-          "Nothing trusted yet." % (s["id"], s["ref"], s.get("bears_on", "")),
-          show=["mc-" + s["id"]], focus=["mc-" + s["id"]])
+
+    if not compact:
+        for s in state["sources"]:
+            S("REGISTER", "%s: %s. Guess at what it might bear on: %s. Nothing trusted yet."
+              % (s["id"], s["ref"], s.get("bears_on", "")),
+              show=["mc-" + s["id"]], focus=["mc-" + s["id"]])
+
     queue, seen = [root["id"]], {root["id"]}
     while queue:
         c = queue.pop(0)
@@ -2576,68 +2474,118 @@ def _replay_steps(state, compact=False):
                 continue
             seen.add(k)
             queue.append(k)
-            S("DECOMPOSE", 'What must be true for %s to hold? %s: "%s"'
-              % (c, k, node(state, k)["text"]),
+            ktext = node(state, k)["text"]
+            S("DECOMPOSE",
+              ('%s needs %s: "%s"' % (c, k, _clip_line(ktext, 90)) if compact else
+               'What must be true for %s to hold? %s: "%s"' % (c, k, ktext)),
               show=["me-%s-%s" % (c, k), "mn-" + k], focus=["mn-" + k])
         for a in attackers_of(state, c):
             if a in seen:
                 continue
             seen.add(a)
             queue.append(a)
-            S("ATTACK", 'Strongest case %s is false? %s: "%s". Attacks '
-              'get grounded with the same rigor.'
-              % (c, a, node(state, a)["text"]),
+            atext = node(state, a)["text"]
+            S("ATTACK",
+              ('Objection %s vs %s: "%s"' % (a, c, _clip_line(atext, 86)) if compact else
+               'Strongest case %s is false? %s: "%s". Attacks get grounded with the same rigor.'
+               % (c, a, atext)),
               show=["me-%s-%s" % (c, a), "mn-" + a], focus=["mn-" + a])
+
     if state["linchpin"]:
         lp = state["linchpin"][-1]
-        S("LINCHPIN", "%s is the leaf the whole claim leans on hardest. "
-          "It gets the strictest sourcing in the run." % lp,
+        S("LINCHPIN",
+          ("%s marked LINCHPIN (load-bearing premise)." % lp if compact else
+           "%s is the leaf the whole claim leans on hardest. It gets the strictest sourcing in the run." % lp),
           cls=[["mn-" + lp, "n-linch"]], focus=["mn-" + lp])
-    wa = [dict(t) for t in state["trail"] if t.get("event") == "work_across"]
-    graded, sources_of, gcounts = set(), {}, {}
-    for e in state["edges"]:
-        if e["kind"] != "ground":
-            continue
-        cid, sid = e["claim"], e["source"]
-        sources_of.setdefault(sid, []).append(cid)
-        cap = "%s <- %s @ %s" % (cid, sid, e["locator"])
-        if e.get("quote"):
-            cap += '  ::  "%s"' % e["quote"]
-        cls = []
-        if sid in graded and latest_grade(state, sid, cid) == "LIVE":
-            cls.append(["mn-" + cid, "n-live"])
-        gid = _ground_edge_id(gcounts, cid, sid)
-        S("ATTACH", cap, show=[gid], cls=cls,
-          focus=["mn-" + cid, "mc-" + sid])
-        if sid not in graded:
-            graded.add(sid)
+
+    if compact:
+        if state["sources"]:
+            s_shows = ["mc-" + s["id"] for s in state["sources"]]
+            S("REGISTER", "Registered %d candidate source%s (ungraded)."
+              % (len(s_shows), "" if len(s_shows) == 1 else "s"),
+              show=s_shows, focus=s_shows)
+        by_src, gcounts = {}, {}
+        for e in state["edges"]:
+            if e["kind"] == "ground":
+                gid = _ground_edge_id(gcounts, e["claim"], e["source"])
+                by_src.setdefault(e["source"], []).append((e["claim"], gid))
+        for s in state["sources"]:
+            sid = s["id"]
+            attached = by_src.get(sid, [])
             rec = latest_grade_rec(state, sid)
-            g = rec.get("grade", "ungraded")
-            cap = "FETCH and read %s at the locator. Grade: %s%s." \
-                % (sid, g, (", " + rec["date"]) if rec.get("date") else "")
-            if rec.get("note"):
-                cap += " " + rec["note"]
-            cls = [["mc-" + sid, gmap.get(g, "dead")]]
-            cls += [["mn-" + x, "n-live"] for x in sources_of[sid]
-                    if latest_grade(state, sid, x) == "LIVE"]
-            S("GRADE", cap, cls=cls, focus=["mc-" + sid])
-        for t in wa:
-            if t.get("source") == sid and not t.get("_used"):
-                t["_used"] = True
-                S("WORK-ACROSS", "%s is tested against everything it "
-                  "could touch. %s" % (sid, t.get("note", "")),
-                  focus=["mc-" + sid])
-    for s in state["sources"]:
-        if s["id"] not in graded and latest_grade_rec(state, s["id"]):
-            rec = latest_grade_rec(state, s["id"])
-            g = rec.get("grade", "ungraded")
-            cap = "GRADE %s: %s. %s" % (s["id"], g, rec.get("note", ""))
-            S("GRADE", cap, cls=[["mc-" + s["id"], gmap.get(g, "dead")]],
-              focus=["mc-" + s["id"]])
+            g = rec.get("grade", "ungraded") if rec else None
+            if not attached and not g:
+                continue
+            show = [gid for _, gid in attached]
+            cls = [["mc-" + sid, gmap.get(g, "dead")]] if g else []
+            live_c, contra_c, all_c = [], [], []
+            for cid, _ in attached:
+                if cid not in all_c:
+                    all_c.append(cid)
+                cg = latest_grade(state, sid, cid)
+                if cg == "LIVE" and cid not in live_c:
+                    live_c.append(cid)
+                    cls.append(["mn-" + cid, "n-live"])
+                elif cg == "SAYS_OTHERWISE" and cid not in contra_c:
+                    contra_c.append(cid)
+            ref_s = _short_source_ref(s.get("ref", ""), max_chars=36)
+            if contra_c:
+                cap = "%s (%s): SAYS_OTHERWISE on %s" % (sid, ref_s, ", ".join(contra_c))
+            elif live_c:
+                cap = "%s (%s): LIVE -> grounds %s" % (sid, ref_s, ", ".join(live_c))
+            elif g == "WALLED":
+                cap = "%s (%s): WALLED (blocked; grounds nothing)" % (sid, ref_s)
+            elif all_c:
+                cap = "%s (%s): %s on %s" % (sid, ref_s, g or "ungraded", ", ".join(all_c))
+            else:
+                cap = "%s (%s): graded %s" % (sid, ref_s, g)
+            S("GROUND", cap, show=show, cls=cls,
+              focus=["mc-" + sid] + ["mn-" + cid for cid in all_c])
+    else:
+        wa = [dict(t) for t in state["trail"] if t.get("event") == "work_across"]
+        graded, sources_of, gcounts = set(), {}, {}
+        for e in state["edges"]:
+            if e["kind"] != "ground":
+                continue
+            cid, sid = e["claim"], e["source"]
+            sources_of.setdefault(sid, []).append(cid)
+            cap = "%s <- %s @ %s" % (cid, sid, e["locator"])
+            if e.get("quote"):
+                cap += '  ::  "%s"' % e["quote"]
+            cls = [["mn-" + cid, "n-live"]] if (sid in graded and latest_grade(state, sid, cid) == "LIVE") else []
+            S("ATTACH", cap, show=[_ground_edge_id(gcounts, cid, sid)], cls=cls,
+              focus=["mn-" + cid, "mc-" + sid])
+            if sid not in graded:
+                graded.add(sid)
+                rec = latest_grade_rec(state, sid)
+                g = rec.get("grade", "ungraded")
+                cap = "FETCH and read %s at the locator. Grade: %s%s." % (
+                    sid, g, (", " + rec["date"]) if rec.get("date") else "")
+                if rec.get("note"):
+                    cap += " " + rec["note"]
+                cls = [["mc-" + sid, gmap.get(g, "dead")]]
+                cls += [["mn-" + x, "n-live"] for x in sources_of[sid]
+                        if latest_grade(state, sid, x) == "LIVE"]
+                S("GRADE", cap, cls=cls, focus=["mc-" + sid])
+            for t in wa:
+                if t.get("source") == sid and not t.get("_used"):
+                    t["_used"] = True
+                    S("WORK-ACROSS", "%s is tested against everything it could touch. %s"
+                      % (sid, t.get("note", "")), focus=["mc-" + sid])
+        for s in state["sources"]:
+            if s["id"] not in graded and latest_grade_rec(state, s["id"]):
+                rec = latest_grade_rec(state, s["id"])
+                g = rec.get("grade", "ungraded")
+                S("GRADE", "GRADE %s: %s. %s" % (s["id"], g, rec.get("note", "")),
+                  cls=[["mc-" + s["id"], gmap.get(g, "dead")]], focus=["mc-" + s["id"]])
+
     for h in state["holes"]:
-        S("HOLE", "%s cannot be grounded, and that is declared, not "
-          "papered over: %s" % (h["claim"], h["why"]),
+        S("HOLE",
+          ("%s declared HOLE: %s" % (h["claim"], _clip_line(h["why"], 82)) if compact else
+           "%s cannot be grounded, and that is declared, not papered over: %s"
+           % (h["claim"], h["why"])),
           cls=[["mn-" + h["claim"], "n-hole"]], focus=["mn-" + h["claim"]])
+
     for n in state["nodes"]:
         if n.get("kind") != "computed":
             continue
@@ -2645,26 +2593,24 @@ def _replay_steps(state, compact=False):
         deriv = n.get("derivation") or {}
         inputs = computed_inputs(state, cid)
         has_expr, val, err = computed_eval(state, cid)
-        ev = (" -> ERROR: %s" % err if err is not None
-              else " -> %s" % val) if has_expr else ""
-        cap = "%s derived from %s: %s%s" % (
-            cid, ", ".join(inputs), deriv.get("formula", ""), ev)
-        show = ["md-%s-%s" % (cid, inp) for inp in inputs]
-        cls = [["mn-" + cid, "n-eval"]]
-        if _live_grounded(state, cid):
-            cls.append(["mn-" + cid, "n-live"])
-        S("COMPUTE", cap, show=show, cls=cls,
+        ev = (" -> ERROR: %s" % err if err is not None else " -> %s" % val) if has_expr else ""
+        cap = ("%s (%s): %s%s" % (cid, ", ".join(inputs), _clip_line(deriv.get("formula", ""), 60), ev)
+               if compact else
+               "%s derived from %s: %s%s" % (cid, ", ".join(inputs), deriv.get("formula", ""), ev))
+        cls = [["mn-" + cid, "n-eval"]] + ([["mn-" + cid, "n-live"]] if _live_grounded(state, cid) else [])
+        S("COMPUTE", cap, show=["md-%s-%s" % (cid, inp) for inp in inputs], cls=cls,
           focus=["mn-" + cid] + ["mn-" + inp for inp in inputs])
+
     res = try_close(state)
     if res[0] == "CLOSED":
-        S("CLOSE", "try_close walks the six-step rule: nothing floating, "
-          "no hole on the need-chain, no source says otherwise, no attack "
-          "standing, linchpin held. CLOSED. The verdict is settled before "
-          "any prose exists.",
+        S("CLOSE",
+          ("CLOSED: all premises grounded, objections answered, linchpin holds." if compact else
+           "try_close walks the six-step rule: nothing floating, no hole on the need-chain, "
+           "no source says otherwise, no attack standing, linchpin held. CLOSED. "
+           "The verdict is settled before any prose exists."),
           cls=[["mn-" + root["id"], "n-eval"]], focus=["mn-" + root["id"]])
     elif res[0] == "BROKEN":
-        need_par = {e["dst"]: e["src"] for e in state["edges"]
-                    if e["kind"] == "need"}
+        need_par = {e["dst"]: e["src"] for e in state["edges"] if e["kind"] == "need"}
         seen_dead, cur = {res[1]}, res[1]
         cls = [["mn-" + res[1], "n-dead"]]
         while cur in need_par and need_par[cur] not in seen_dead:
@@ -2672,25 +2618,36 @@ def _replay_steps(state, compact=False):
                     ["mn-" + need_par[cur], "n-dead"]]
             seen_dead.add(need_par[cur])
             cur = need_par[cur]
-        S("BROKEN", "try_close: BROKEN(%s, %s). The run ends here, before "
-          "any prose. A dead claim costs research, never a manuscript."
-          % (res[1], res[2]), cls=cls, focus=["mn-" + res[1]])
-    for t in state["trail"]:
-        ev = t.get("event")
-        if ev == "materialize":
-            S("PLAN", "Passage %s planned and bound to %s. Objections and "
-              "the linchpin always get their own passage."
-              % (t["spec"], t["address"]))
-        elif ev == "fill":
-            S("FILL", "Prose written into %s (%s words). The writer writes; "
-              "the graph waits." % (t["spec"], t.get("words", "?")))
-        elif ev == "check_failed":
-            S("GATE", "%s rejected: %s"
-              % (t.get("spec", "?"), t.get("note", "named failures; redo")))
-        elif ev == "spec_done":
-            S("ACCEPT", "%s passes every layer of the check "
-              "(%s checkable sentence(s) all traced to the graph)."
-              % (t["spec"], t.get("extracted", "?")))
+        S("BROKEN",
+          ("BROKEN at %s (%s). Stopped before any prose." % (res[1], res[2]) if compact else
+           "try_close: BROKEN(%s, %s). The run ends here, before any prose. "
+           "A dead claim costs research, never a manuscript." % (res[1], res[2])),
+          cls=cls, focus=["mn-" + res[1]])
+
+    if compact:
+        done_specs = [t for t in state["trail"] if t.get("event") == "spec_done"]
+        if done_specs:
+            tot_sent = sum(int(t.get("extracted", 0)) for t in done_specs
+                           if str(t.get("extracted", "")).isdigit())
+            S("COMPOSE", "%d passage%s drafted & passed all 5 check layers (%d sentences traced)."
+              % (len(done_specs), "" if len(done_specs) == 1 else "s", tot_sent))
+    else:
+        for t in state["trail"]:
+            ev = t.get("event")
+            if ev == "materialize":
+                S("PLAN", "Passage %s planned and bound to %s. Objections and "
+                  "the linchpin always get their own passage." % (t["spec"], t["address"]))
+            elif ev == "fill":
+                S("FILL", "Prose written into %s (%s words). The writer writes; "
+                  "the graph waits." % (t["spec"], t.get("words", "?")))
+            elif ev == "check_failed":
+                S("GATE", "%s rejected: %s"
+                  % (t.get("spec", "?"), t.get("note", "named failures; redo")))
+            elif ev == "spec_done":
+                S("ACCEPT", "%s passes every layer of the check "
+                  "(%s checkable sentence(s) all traced to the graph)."
+                  % (t["spec"], t.get("extracted", "?")))
+
     v = verdict(state)
     if v.startswith("SUPPORTED"):
         n_kids = len(need_children(state, root["id"]))
